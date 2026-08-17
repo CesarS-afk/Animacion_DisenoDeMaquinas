@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Plano Inclinado — Laboratorio Virtual 3D</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+<style>
+  :root{
+    --bg:#0b1020;
+    --panel:#121a33;
+    --panel2:#182247;
+    --accent:#00e5ff;
+    --accent2:#ff5577;
+    --accent3:#ffd166;
+    --accent4:#8aff80;
+    --text:#e6ecff;
+    --muted:#8a96c2;
+    --border:#223066;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:linear-gradient(135deg,#06091a,#0b1020 40%,#0a0f28);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+  header{
+    padding:18px 24px;
+    background:rgba(10,15,40,.7);
+    border-bottom:1px solid var(--border);
+    display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
+    backdrop-filter:blur(8px);
+  }
+  header h1{margin:0;font-size:22px;letter-spacing:.5px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--muted);font-size:13px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+  button{
+    background:linear-gradient(135deg,#1a2a5e,#243a85);
+    color:var(--text);border:1px solid var(--border);
+    padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px;
+    transition:all .2s;
+  }
+  button:hover{background:linear-gradient(135deg,#243a85,#2f4fb3);border-color:var(--accent);box-shadow:0 0 12px rgba(0,229,255,.3)}
+  button.ok{background:linear-gradient(135deg,#1a5a2a,#24853a)}
+  button.ok:hover{border-color:var(--accent4);box-shadow:0 0 12px rgba(138,255,128,.3)}
+
+  .grid{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;padding:14px}
+  @media(max-width:1100px){.grid{grid-template-columns:1fr}}
+  .panel{
+    background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border:1px solid var(--border);
+    border-radius:14px;
+    padding:14px;
+    box-shadow:0 6px 24px rgba(0,0,0,.35);
+  }
+  .panel h2{margin:0 0 10px 0;font-size:15px;color:var(--accent);letter-spacing:.6px;text-transform:uppercase}
+  .panel h3{margin:10px 0 6px;font-size:13px;color:var(--accent3)}
+
+  #scene3d{width:100%;height:420px;border-radius:10px;background:radial-gradient(ellipse at top,#1a2a5e 0%,#05081a 70%);position:relative;overflow:hidden}
+  .legend3d{position:absolute;bottom:8px;left:8px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:8px;font-size:11px;color:var(--muted)}
+  .legend3d span{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .slider-box{background:rgba(0,0,0,.25);padding:10px;border-radius:10px;border:1px solid var(--border)}
+  .slider-box label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .slider-box label b{color:var(--accent);font-family:'Consolas',monospace;font-size:13px}
+  input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+  .readout div{background:rgba(0,0,0,.3);padding:6px 8px;border-radius:6px;font-size:12px;border-left:3px solid var(--accent)}
+  .readout div b{color:var(--accent);font-family:'Consolas',monospace}
+
+  .formulas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .formula-card{background:rgba(0,0,0,.3);padding:10px;border-radius:8px;border:1px solid var(--border);font-size:13px;min-height:50px}
+  .formula-card .katex{font-size:1em}
+
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 14px 14px}
+  @media(max-width:1100px){.charts{grid-template-columns:1fr}}
+  .chart-box{background:rgba(0,0,0,.25);border-radius:10px;padding:10px;height:300px;position:relative}
+
+  .bottom{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 14px 14px}
+  @media(max-width:1100px){.bottom{grid-template-columns:1fr}}
+  #fbd{width:100%;height:320px;background:rgba(0,0,0,.25);border-radius:10px}
+  #energy{width:100%;height:320px;background:rgba(0,0,0,.25);border-radius:10px}
+
+  .status{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.6);padding:6px 10px;border-radius:8px;font-size:12px;border:1px solid var(--border)}
+  .status.ok{border-color:var(--accent4);color:var(--accent4)}
+  .status.warn{border-color:var(--accent3);color:var(--accent3)}
+  .status.bad{border-color:var(--accent2);color:var(--accent2)}
+
+  .katex{font-size:1em!important}
+  .fixed-badge{display:inline-block;background:var(--accent);color:#000;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:bold;margin-left:6px;vertical-align:middle}
+  footer{text-align:center;padding:14px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>⚙️ Laboratorio Virtual: <span>Plano Inclinado</span></h1>
+    <div class="sub">Mecánica clásica · Fuerzas · Energía · Recurso interactivo 3D</div>
+  </div>
+  <div class="toolbar">
+    <button id="btnPlay" class="ok">▶ Soltar bloque</button>
+    <button id="btnApply">✓ Aplicar</button>
+    <button id="btnCapture"> Captura PNG</button>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="panel">
+    <h2>Escena 3D — Three.js</h2>
+    <div id="scene3d">
+      <div class="legend3d">
+        <span style="background:#ff5577"></span>Peso W
+        <span style="background:#00e5ff;margin-left:8px"></span>Normal N
+        <span style="background:#ffd166;margin-left:8px"></span>Fricción f
+        <span style="background:#8aff80;margin-left:8px"></span>W∥ (paralela)
+      </div>
+      <div id="status3d" class="status">—</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Parámetros del sistema</h2>
+    <div class="controls">
+      <div class="slider-box">
+        <label>Ángulo θ <b id="valTheta">30°</b></label>
+        <input type="range" id="sTheta" min="0" max="85" value="30" step="1">
+      </div>
+      <div class="slider-box">
+        <label>Masa m <b id="valMass">2.00 kg</b></label>
+        <input type="range" id="sMass" min="0.5" max="10" value="2" step="0.1">
+      </div>
+      <div class="slider-box">
+        <label>μ estática (μ) <b id="valMus">0.40</b></label>
+        <input type="range" id="sMus" min="0" max="1" value="0.4" step="0.01">
+      </div>
+      <div class="slider-box">
+        <label>μ cinética (μₖ) <b id="valMuk">0.30</b></label>
+        <input type="range" id="sMuk" min="0" max="1" value="0.3" step="0.01">
+      </div>
+      <div class="slider-box">
+        <label>Gravedad g <b id="valG">9.81 m/s²</b> <span class="fixed-badge">FIJA</span></label>
+        <input type="range" id="sG" min="9.81" max="9.81" value="9.81" step="0" disabled style="opacity:.4;cursor:not-allowed">
+      </div>
+      <div class="slider-box">
+        <label>Fuerza externa F (paralela) <b id="valF">0.0 N</b></label>
+        <input type="range" id="sF" min="-50" max="50" value="0" step="0.5">
+      </div>
+    </div>
+
+    <div class="readout">
+      <div>Peso W: <b id="rW">—</b></div>
+      <div>Normal N: <b id="rN">—</b></div>
+      <div>W∥ (paralela): <b id="rWp">—</b></div>
+      <div>W⊥ (perpend.): <b id="rWn">—</b></div>
+      <div>Fricción f: <b id="rF">—</b></div>
+      <div>Aceleración a: <b id="rA">—</b></div>
+    </div>
+
+    <h3>Fórmulas (KaTeX)</h3>
+    <div class="formulas">
+      <div class="formula-card" id="f1"></div>
+      <div class="formula-card" id="f2"></div>
+      <div class="formula-card" id="f3"></div>
+      <div class="formula-card" id="f4"></div>
+      <div class="formula-card" id="f5"></div>
+      <div class="formula-card" id="f6"></div>
+    </div>
+  </div>
+</div>
+
+<div class="charts">
+  <div class="panel">
+    <h2>Fuerzas vs Ángulo (Chart.js)</h2>
+    <div class="chart-box"><canvas id="chartForces"></canvas></div>
+  </div>
+  <div class="panel">
+    <h2>Aceleración vs Ángulo (Chart.js)</h2>
+    <div class="chart-box"><canvas id="chartAccel"></canvas></div>
+  </div>
+</div>
+
+<div class="bottom">
+  <div class="panel">
+    <h2>Diagrama de cuerpo libre (D3.js)</h2>
+    <svg id="fbd"></svg>
+  </div>
+  <div class="panel">
+    <h2>Energía del sistema (Canvas 2D nativo)</h2>
+    <canvas id="energy"></canvas>
+  </div>
+</div>
+
+<footer>
+  Recurso educativo · Three.js 0.128.0 · Chart.js 4.4.3 · D3.js 7.9.0 · KaTeX 0.16.10 · GSAP · html2canvas
+</footer>
+
+<script>
+/* ============================================================
+   ESTADO GLOBAL
+============================================================ */
+const state = {
+  theta: 30,
+  mass: 2,
+  mus: 0.4,
+  muk: 0.3,
+  g: 9.81,
+  Fext: 0,
+  moving: false,
+  s: 0,
+  v: 0,
+  a: 0,
+  L: 5
+};
+
+const rad = d => d*Math.PI/180;
+
+/* ============================================================
+   FÍSICA
+============================================================ */
+function computePhysics(){
+  const th = rad(state.theta);
+  const W  = state.mass * state.g;
+  const Wp = W * Math.sin(th);
+  const Wn = W * Math.cos(th);
+  const N  = Wn;
+
+  const fs_max = state.mus * N;
+  const Fnet_noFric = state.Fext - Wp;
+
+  let f = 0;
+  let a = 0;
+  let moving = false;
+
+  if(Math.abs(Fnet_noFric) <= fs_max + 1e-9){
+    f = Fnet_noFric;
+    a = 0;
+    moving = false;
+  } else {
+    moving = true;
+    const dir = Math.sign(Fnet_noFric);
+    f = -dir * state.muk * N;
+    a = (Fnet_noFric + f) / state.mass;
+  }
+
+  state.a = a;
+  state.moving = moving;
+
+  return {W, Wp, Wn, N, f, a, fs_max, moving};
+}
+
+/* ============================================================
+   THREE.JS — Escena 3D
+============================================================ */
+const container = document.getElementById('scene3d');
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x05081a, 15, 40);
+
+const camera = new THREE.PerspectiveCamera(50, container.clientWidth/container.clientHeight, 0.1, 100);
+camera.position.set(6, 5, 8);
+camera.lookAt(0,1.5,0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0x4060a0, 0.5));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(5,10,5);
+dirLight.castShadow = true;
+scene.add(dirLight);
+scene.add(new THREE.HemisphereLight(0x88aaff, 0x223344, 0.4));
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(30,30),
+  new THREE.MeshStandardMaterial({color:0x0a1030, roughness:0.9})
+);
+floor.rotation.x = -Math.PI/2;
+floor.receiveShadow = true;
+scene.add(floor);
+scene.add(new THREE.GridHelper(30, 30, 0x223066, 0x1a2550));
+
+const rampGroup = new THREE.Group();
+scene.add(rampGroup);
+
+let rampMesh, rampLine;
+let blockPivot, blockMesh;
+let arrowW, arrowN, arrowF, arrowWp;
+
+function buildRamp(){
+  while(rampGroup.children.length) rampGroup.remove(rampGroup.children[0]);
+
+  const th = rad(state.theta);
+  const L = state.L;
+  const H = L * Math.sin(th);
+  const base = L * Math.cos(th);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(0,0);
+  shape.lineTo(base,0);
+  shape.lineTo(0,H);
+  shape.lineTo(0,0);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {depth: 2.5, bevelEnabled:false});
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x2a4aa8,
+    metalness: 0.3,
+    roughness: 0.6,
+    transparent:true,
+    opacity:0.85
+  });
+  rampMesh = new THREE.Mesh(geo, mat);
+  rampMesh.position.set(-base/2, 0, -1.25);
+  rampMesh.castShadow = true;
+  rampMesh.receiveShadow = true;
+  rampGroup.add(rampMesh);
+
+  const edges = new THREE.EdgesGeometry(geo);
+  rampLine = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({color:0x00e5ff}));
+  rampLine.position.copy(rampMesh.position);
+  rampGroup.add(rampLine);
+
+  blockPivot = new THREE.Object3D();
+  rampGroup.add(blockPivot);
+
+  const bSize = 0.6;
+  const bGeo = new THREE.BoxGeometry(bSize, bSize, bSize);
+  const bMat = new THREE.MeshStandardMaterial({color:0xff5577, metalness:0.4, roughness:0.4});
+  blockMesh = new THREE.Mesh(bGeo, bMat);
+  blockMesh.castShadow = true;
+  blockMesh.rotation.z = th;
+  blockMesh.position.set(0, bSize/2, 0);
+  blockPivot.add(blockMesh);
+
+  updatePivotPosition(0.5);
+
+  arrowW = new THREE.ArrowHelper(new THREE.Vector3(0,-1,0), new THREE.Vector3(0,0,0), 1, 0xff5577, 0.2, 0.15);
+  blockPivot.add(arrowW);
+
+  arrowN = new THREE.ArrowHelper(new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,0), 1, 0x00e5ff, 0.2, 0.15);
+  blockPivot.add(arrowN);
+
+  arrowWp = new THREE.ArrowHelper(new THREE.Vector3(-1,0,0), new THREE.Vector3(0,0,0), 1, 0x8aff80, 0.2, 0.15);
+  blockPivot.add(arrowWp);
+
+  arrowF = new THREE.ArrowHelper(new THREE.Vector3(1,0,0), new THREE.Vector3(0,0,0), 1, 0xffd166, 0.2, 0.15);
+  blockPivot.add(arrowF);
+}
+
+function updateRampGeometry(){
+  const th = rad(state.theta);
+  const L = state.L;
+  const H = L * Math.sin(th);
+  const base = L * Math.cos(th);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(0,0);
+  shape.lineTo(base,0);
+  shape.lineTo(0,H);
+  shape.lineTo(0,0);
+
+  const newGeo = new THREE.ExtrudeGeometry(shape, {depth: 2.5, bevelEnabled:false});
+  
+  rampMesh.geometry.dispose();
+  rampMesh.geometry = newGeo;
+  rampMesh.position.set(-base/2, 0, -1.25);
+
+  rampGroup.remove(rampLine);
+  rampLine.geometry.dispose();
+  const edges = new THREE.EdgesGeometry(newGeo);
+  rampLine = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({color:0x00e5ff}));
+  rampLine.position.copy(rampMesh.position);
+  rampGroup.add(rampLine);
+
+  blockMesh.rotation.z = th;
+  updatePivotPosition(0.5);
+}
+
+function updatePivotPosition(u){
+  if(!blockPivot) return;
+  const th = rad(state.theta);
+  const L = state.L;
+  const H = L * Math.sin(th);
+  const base = L * Math.cos(th);
+
+  const x = base*(1-u);
+  const y = H*u;
+
+  blockPivot.position.set(-base/2 + x, y, 0);
+  blockPivot.rotation.z = th;
+}
+
+buildRamp();
+
+let isDragging = false, prevX=0, prevY=0;
+let camTheta = Math.atan2(camera.position.x, camera.position.z);
+let camPhi = Math.acos(camera.position.y / camera.position.length());
+let camR = camera.position.length();
+
+function updateCamera(){
+  camera.position.x = camR * Math.sin(camPhi) * Math.sin(camTheta);
+  camera.position.y = camR * Math.cos(camPhi);
+  camera.position.z = camR * Math.sin(camPhi) * Math.cos(camTheta);
+  camera.lookAt(0, 1.5, 0);
+}
+renderer.domElement.addEventListener('mousedown', e=>{isDragging=true;prevX=e.clientX;prevY=e.clientY});
+window.addEventListener('mouseup', ()=>isDragging=false);
+window.addEventListener('mousemove', e=>{
+  if(!isDragging) return;
+  const dx = e.clientX - prevX, dy = e.clientY - prevY;
+  camTheta -= dx*0.01;
+  camPhi = Math.max(0.2, Math.min(Math.PI-0.2, camPhi + dy*0.01));
+  prevX = e.clientX; prevY = e.clientY;
+  updateCamera();
+});
+renderer.domElement.addEventListener('wheel', e=>{
+  e.preventDefault();
+  camR = Math.max(4, Math.min(20, camR + e.deltaY*0.01));
+  updateCamera();
+});
+
+function updateArrows(ph){
+  if(!arrowW) return;
+  const scale = 0.08;
+  const th = rad(state.theta);
+
+  const Wx_local = ph.W * Math.sin(th);
+  const Wy_local = -ph.W * Math.cos(th);
+  arrowW.position.set(0,0,0);
+  arrowW.setDirection(new THREE.Vector3(Wx_local, Wy_local, 0).normalize());
+  arrowW.setLength(Math.max(0.01, ph.W*scale), 0.2, 0.15);
+
+  arrowN.position.set(0,0,0);
+  arrowN.setDirection(new THREE.Vector3(0, 1, 0));
+  arrowN.setLength(Math.max(0.01, ph.N*scale), 0.2, 0.15);
+
+  arrowWp.position.set(0,0,0);
+  arrowWp.setDirection(new THREE.Vector3(-1, 0, 0));
+  arrowWp.setLength(Math.max(0.01, ph.Wp*scale), 0.2, 0.15);
+
+  const fdir = ph.f >= 0 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-1, 0, 0);
+  arrowF.position.set(0,0,0);
+  arrowF.setDirection(fdir);
+  arrowF.setLength(Math.max(0.01, Math.abs(ph.f)*scale), 0.2, 0.15);
+  arrowF.visible = Math.abs(ph.f) > 0.01;
+}
+
+function renderFormulas(ph){
+  const formulas = [
+    {id:'f1', tex:`W = m\\,g = ${state.mass.toFixed(2)}\\cdot ${state.g.toFixed(2)} = ${ph.W.toFixed(2)}\\ \\text{N}`},
+    {id:'f2', tex:`N = m\\,g\\cos\\theta = ${state.mass.toFixed(2)}\\cdot ${state.g.toFixed(2)}\\cdot\\cos(${state.theta}^\\circ) = ${ph.N.toFixed(2)}\\ \\text{N}`},
+    {id:'f3', tex:`W_{\\parallel} = m\\,g\\sin\\theta = ${state.mass.toFixed(2)}\\cdot ${state.g.toFixed(2)}\\cdot\\sin(${state.theta}^\\circ) = ${ph.Wp.toFixed(2)}\\ \\text{N}`},
+    {id:'f4', tex:`f_{s,\\max} = \\mu_s N = ${state.mus.toFixed(2)}\\cdot ${ph.N.toFixed(2)} = ${ph.fs_max.toFixed(2)}\\ \\text{N}`},
+    {id:'f5', tex:`f = ${ph.f.toFixed(2)}\\ \\text{N}` + (ph.moving ? `\\quad(\\mu_k=${state.muk.toFixed(2)})` : `\\quad(\\text{estática})`)},
+    {id:'f6', tex:`a = ${ph.a.toFixed(3)}\\ \\text{m/s}^2\\quad` + (ph.moving ? `\\color{#8aff80}{\\text{desliza}}` : `\\color{#ffd166}{\\text{reposo}}`)}
+  ];
+  formulas.forEach(f=>{
+    const el = document.getElementById(f.id);
+    if(el && window.katex){
+      katex.render(f.tex, el, {throwOnError:false, displayMode:true});
+    }
+  });
+}
+
+function updateReadouts(ph){
+  document.getElementById('rW').textContent  = ph.W.toFixed(2) + ' N';
+  document.getElementById('rN').textContent  = ph.N.toFixed(2) + ' N';
+  document.getElementById('rWp').textContent = ph.Wp.toFixed(2) + ' N';
+  document.getElementById('rWn').textContent = ph.Wn.toFixed(2) + ' N';
+  document.getElementById('rF').textContent  = ph.f.toFixed(2) + ' N';
+  document.getElementById('rA').textContent  = ph.a.toFixed(3) + ' m/s²';
+
+  const st = document.getElementById('status3d');
+  if(ph.moving){
+    st.textContent = '● Deslizándose · a = '+ph.a.toFixed(2)+' m/s²';
+    st.className = 'status ' + (ph.a>0?'ok':'bad');
+  } else {
+    st.textContent = '■ En reposo · fricción estática';
+    st.className = 'status warn';
+  }
+}
+
+const ctxF = document.getElementById('chartForces').getContext('2d');
+const ctxA = document.getElementById('chartAccel').getContext('2d');
+
+const chartForces = new Chart(ctxF, {
+  type:'line',
+  data:{
+    labels:[],
+    datasets:[
+      {label:'W∥ (paralela)', data:[], borderColor:'#8aff80', backgroundColor:'rgba(138,255,128,.15)', tension:.2, pointRadius:0},
+      {label:'N (normal)', data:[], borderColor:'#00e5ff', backgroundColor:'rgba(0,229,255,.15)', tension:.2, pointRadius:0},
+      {label:'fₛₘₐₓ', data:[], borderColor:'#ffd166', backgroundColor:'rgba(255,209,102,.15)', tension:.2, pointRadius:0, borderDash:[5,5]},
+      {label:'W (peso)', data:[], borderColor:'#ff5577', backgroundColor:'rgba(255,85,119,.15)', tension:.2, pointRadius:0}
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#e6ecff',font:{size:11}}}},
+    scales:{
+      x:{title:{display:true,text:'Ángulo θ (°)',color:'#8a96c2'}, ticks:{color:'#8a96c2'}, grid:{color:'rgba(255,255,255,.05)'}},
+      y:{title:{display:true,text:'Fuerza (N)',color:'#8a96c2'}, ticks:{color:'#8a96c2'}, grid:{color:'rgba(255,255,255,.05)'}}
+    }
+  }
+});
+
+const chartAccel = new Chart(ctxA, {
+  type:'line',
+  data:{
+    labels:[],
+    datasets:[
+      {label:'a (m/s²)', data:[], borderColor:'#00e5ff', backgroundColor:'rgba(0,229,255,.2)', tension:.2, pointRadius:0, fill:true}
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#e6ecff'}}},
+    scales:{
+      x:{title:{display:true,text:'Ángulo θ (°)',color:'#8a96c2'}, ticks:{color:'#8a96c2'}, grid:{color:'rgba(255,255,255,.05)'}},
+      y:{title:{display:true,text:'Aceleración (m/s²)',color:'#8a96c2'}, ticks:{color:'#8a96c2'}, grid:{color:'rgba(255,255,255,.05)'}}
+    }
+  }
+});
+
+function buildCharts(){
+  const labels=[], dW=[], dN=[], dFs=[], dWp=[], dA=[];
+  for(let th=0; th<=85; th+=1){
+    labels.push(th);
+    const thr = rad(th);
+    const W = state.mass*state.g;
+    const Wp = W*Math.sin(thr);
+    const N = W*Math.cos(thr);
+    const fsmax = state.mus*N;
+    dW.push(W);
+    dWp.push(Wp);
+    dN.push(N);
+    dFs.push(fsmax);
+
+    const Fnet = Wp - state.muk*N;
+    const a = Fnet>0 ? Fnet/state.mass : 0;
+    dA.push(a);
+  }
+  chartForces.data.labels = labels;
+  chartForces.data.datasets[0].data = dWp;
+  chartForces.data.datasets[1].data = dN;
+  chartForces.data.datasets[2].data = dFs;
+  chartForces.data.datasets[3].data = dW;
+  chartForces.update();
+
+  chartAccel.data.labels = labels;
+  chartAccel.data.datasets[0].data = dA;
+  chartAccel.update();
+}
+
+function drawFBD(){
+  const svg = d3.select('#fbd');
+  svg.selectAll('*').remove();
+  const W = container.clientWidth;
+  const H = 320;
+  svg.attr('viewBox', `0 0 ${W} ${H}`);
+
+  const ph = computePhysics();
+  const th = rad(state.theta);
+  const cx = W/2, cy = H/2;
+
+  const planeLen = 180;
+  const planeX1 = cx - planeLen/2*Math.cos(th);
+  const planeY1 = cy + planeLen/2*Math.sin(th);
+  const planeX2 = cx + planeLen/2*Math.cos(th);
+  const planeY2 = cy - planeLen/2*Math.sin(th);
+
+  svg.append('line')
+    .attr('x1',planeX1).attr('y1',planeY1)
+    .attr('x2',planeX2).attr('y2',planeY2)
+    .attr('stroke','#2a4aa8').attr('stroke-width',4);
+
+  svg.append('path')
+    .attr('d', d3.arc()({innerRadius:30, outerRadius:30, startAngle:0, endAngle:th}))
+    .attr('transform',`translate(${planeX1},${planeY1}) rotate(${-state.theta})`)
+    .attr('fill','none').attr('stroke','#ffd166').attr('stroke-width',1.5);
+
+  svg.append('text')
+    .attr('x', planeX1+40).attr('y', planeY1-5)
+    .attr('fill','#ffd166').attr('font-size',13)
+    .text(`θ = ${state.theta}°`);
+
+  svg.append('circle')
+    .attr('cx',cx).attr('cy',cy).attr('r',22)
+    .attr('fill','#ff5577').attr('stroke','#fff').attr('stroke-width',2);
+  svg.append('text').attr('x',cx).attr('y',cy+4)
+    .attr('text-anchor','middle').attr('fill','#fff').attr('font-size',12).attr('font-weight','bold')
+    .text('m');
+
+  const scale = Math.min(120, 80/Math.max(ph.W,1));
+
+  function arrow(x1,y1,x2,y2,color,label){
+    const g = svg.append('g');
+    g.append('line')
+      .attr('x1',x1).attr('y1',y1).attr('x2',x2).attr('y2',y2)
+      .attr('stroke',color).attr('stroke-width',3);
+    const ang = Math.atan2(y2-y1, x2-x1);
+    const hs = 8;
+    const p1 = [x2 - hs*Math.cos(ang-0.4), y2 - hs*Math.sin(ang-0.4)];
+    const p2 = [x2 - hs*Math.cos(ang+0.4), y2 - hs*Math.sin(ang+0.4)];
+    g.append('polygon')
+      .attr('points',`${x2},${y2} ${p1[0]},${p1[1]} ${p2[0]},${p2[1]}`)
+      .attr('fill',color);
+    g.append('text')
+      .attr('x', x2 + 10*Math.cos(ang+Math.PI/2))
+      .attr('y', y2 + 10*Math.sin(ang+Math.PI/2))
+      .attr('fill',color).attr('font-size',12).attr('font-weight','bold')
+      .text(label);
+  }
+
+  arrow(cx, cy, cx, cy + ph.W*scale, '#ff5577', `W=${ph.W.toFixed(1)}N`);
+
+  const nx = Math.sin(th), ny = -Math.cos(th);
+  arrow(cx, cy, cx + nx*ph.N*scale, cy + ny*ph.N*scale, '#00e5ff', `N=${ph.N.toFixed(1)}N`);
+
+  const tdx = Math.cos(th), tdy = Math.sin(th);
+  arrow(cx, cy, cx + tdx*ph.Wp*scale, cy + tdy*ph.Wp*scale, '#8aff80', `W∥=${ph.Wp.toFixed(1)}N`);
+
+  if(Math.abs(ph.f) > 0.01){
+    const fdir = ph.f >= 0 ? -1 : 1;
+    const fdx = fdir*tdx, fdy = fdir*tdy;
+    arrow(cx, cy, cx + fdx*Math.abs(ph.f)*scale, cy + fdy*Math.abs(ph.f)*scale, '#ffd166', `f=${ph.f.toFixed(1)}N`);
+  }
+}
+
+const energyCanvas = document.getElementById('energy');
+const ectx = energyCanvas.getContext('2d');
+
+function drawEnergy(){
+  const W = energyCanvas.clientWidth, H = energyCanvas.clientHeight;
+  energyCanvas.width = W * devicePixelRatio;
+  energyCanvas.height = H * devicePixelRatio;
+  ectx.scale(devicePixelRatio, devicePixelRatio);
+
+  ectx.clearRect(0,0,W,H);
+
+  const th = rad(state.theta);
+  const L = state.L;
+  const u = state.s / L;
+  const h = L * Math.sin(th) * Math.max(0, Math.min(1, u));
+  const Ep = state.mass * state.g * h;
+  const Ec = 0.5 * state.mass * state.v * state.v;
+  const Etotal = Ep + Ec;
+  const Emax = state.mass * state.g * L * Math.sin(th) + 1;
+
+  ectx.fillStyle = 'rgba(0,0,0,.2)';
+  ectx.fillRect(0,0,W,H);
+
+  ectx.fillStyle = '#8a96c2';
+  ectx.font = '12px Segoe UI';
+  ectx.fillText('Energías (J) — barras en tiempo real', 10, 18);
+
+  const bars = [
+    {label:'Ep (potencial)', val:Ep, color:'#00e5ff'},
+    {label:'Ec (cinética)', val:Ec, color:'#ff5577'},
+    {label:'E total', val:Etotal, color:'#8aff80'}
+  ];
+  const bw = (W-80)/bars.length;
+  const maxH = H-80;
+  bars.forEach((b,i)=>{
+    const x = 40 + i*bw;
+    const bh = Math.max(2, (b.val/Emax)*maxH);
+    const y = H-40-bh;
+    const grad = ectx.createLinearGradient(0,y,0,y+bh);
+    grad.addColorStop(0, b.color);
+    grad.addColorStop(1, 'rgba(0,0,0,.4)');
+    ectx.fillStyle = grad;
+    ectx.fillRect(x, y, bw-20, bh);
+    ectx.strokeStyle = b.color;
+    ectx.strokeRect(x, y, bw-20, bh);
+    ectx.fillStyle = '#e6ecff';
+    ectx.font = 'bold 13px Consolas';
+    ectx.fillText(b.val.toFixed(2)+' J', x, y-6);
+    ectx.font = '11px Segoe UI';
+    ectx.fillStyle = '#8a96c2';
+    ectx.fillText(b.label, x, H-22);
+  });
+
+  ectx.strokeStyle = '#223066';
+  ectx.beginPath();
+  ectx.moveTo(30, H-40);
+  ectx.lineTo(W-10, H-40);
+  ectx.stroke();
+}
+
+let lastT = performance.now();
+function animate(now){
+  const dt = Math.min(0.05, (now-lastT)/1000);
+  lastT = now;
+
+  if(state.moving){
+    state.v += state.a * dt;
+    state.s += state.v * dt;
+    const L = state.L;
+    if(state.s > L){ state.s = L; state.v = 0; state.moving = false; }
+    if(state.s < 0){ state.s = 0; state.v = 0; state.moving = false; }
+    const u = state.s / L;
+    updatePivotPosition(u);
+  }
+
+  const ph = computePhysics();
+  updateArrows(ph);
+  drawEnergy();
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+/* ============================================================
+   CONTROLES — CORREGIDOS
+============================================================ */
+function bindSlider(sliderId, valId, stateKey, fmt){
+  const slider = document.getElementById(sliderId);
+  const valEl = document.getElementById(valId);
+  
+  slider.addEventListener('input', ()=>{
+    const newVal = parseFloat(slider.value);
+    state[stateKey] = newVal;
+    valEl.textContent = fmt(newVal);
+    
+    state.s = 0;
+    state.v = 0;
+    state.a = 0;
+    state.moving = false;
+    
+    const ph = computePhysics();
+    
+    if(stateKey === 'theta'){
+      updateRampGeometry();
+    }
+    
+    updateArrows(ph);
+    updateReadouts(ph);
+    renderFormulas(ph);
+    buildCharts();
+    drawFBD();
+    drawEnergy();
+  });
+}
+
+bindSlider('sTheta', 'valTheta', 'theta', v=>v.toFixed(0)+'°');
+bindSlider('sMass', 'valMass', 'mass', v=>v.toFixed(2)+' kg');
+bindSlider('sMus', 'valMus', 'mus', v=>v.toFixed(2));
+bindSlider('sMuk', 'valMuk', 'muk', v=>v.toFixed(2));
+bindSlider('sF', 'valF', 'Fext', v=>v.toFixed(1)+' N');
+
+function refreshAll(){
+  const ph = computePhysics();
+  buildRamp();
+  updatePivotPosition(state.s / state.L);
+  updateArrows(ph);
+  updateReadouts(ph);
+  renderFormulas(ph);
+  buildCharts();
+  drawFBD();
+  drawEnergy();
+}
+
+document.getElementById('btnApply').addEventListener('click', ()=>{
+  state.s = 0;
+  state.v = 0;
+  state.a = 0;
+  state.moving = false;
+  refreshAll();
+});
+
+document.getElementById('btnPlay').addEventListener('click', ()=>{
+  const ph = computePhysics();
+  if(!ph.moving){
+    gsap.to(state, {s: state.L, duration: 3, ease:'power1.in', onUpdate:()=>{
+      updatePivotPosition(state.s / state.L);
+    }});
+  }
+});
+
+document.getElementById('btnCapture').addEventListener('click', ()=>{
+  html2canvas(document.body, {backgroundColor:'#0b1020'}).then(canvas=>{
+    const link = document.createElement('a');
+    link.download = 'plano-inclinado-'+Date.now()+'.png';
+    link.href = canvas.toDataURL();
+    link.click();
+  });
+});
+
+window.addEventListener('resize', ()=>{
+  const w = container.clientWidth, h = container.clientHeight;
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+  drawFBD();
+  drawEnergy();
+});
+
+function tryInit(){
+  if(window.katex){
+    refreshAll();
+  } else {
+    setTimeout(tryInit, 100);
+  }
+}
+tryInit();
+</script>
+</body>
+</html>
