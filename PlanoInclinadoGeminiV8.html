@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Físico: Plano Inclinado con Fuerza Aplicada</title>
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #121216; --panel-bg: #1e1e24;
+            --text-color: #f8f9fa; --accent: #00d2ff;
+            --border-color: #333344;
+        }
+        body {
+            margin: 0; padding: 10px; font-family: 'Segoe UI', Tahoma, sans-serif;
+            background-color: var(--bg-color); color: var(--text-color);
+            display: grid; 
+            grid-template-columns: 1fr 1fr 1fr; 
+            grid-template-rows: 55vh 40vh; 
+            gap: 15px; height: 100vh; box-sizing: border-box;
+            overflow: hidden;
+        }
+        
+        .panel { 
+            background: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 15px; position: relative;
+            display: flex; flex-direction: column; overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        
+        #view-3d { grid-column: 1 / span 2; grid-row: 1; padding: 0; }
+        #view-controls { grid-column: 3; grid-row: 1; overflow-y: auto; }
+        #view-dcl { grid-column: 1; grid-row: 2; }
+        #view-math { grid-column: 2; grid-row: 2; overflow-y: auto; }
+        #view-energy { grid-column: 3; grid-row: 2; }
+
+        h2 { margin: 0 0 15px 0; font-size: 1.1rem; color: var(--accent); border-bottom: 1px solid var(--border-color); padding-bottom: 5px; }
+        
+        .control-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px;}
+        .control-group label { display: flex; justify-content: space-between; font-size: 0.85rem; }
+        input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+        .slider-orange { accent-color: #ff8800 !important; }
+        
+        .telemetry {
+            display: flex; justify-content: space-between; background: #121216; 
+            padding: 10px; border-radius: 6px; border: 1px solid var(--accent);
+            font-family: monospace; font-size: 1.1rem; color: var(--accent);
+            margin-bottom: 15px;
+        }
+
+        .btn-group { display: flex; gap: 5px; }
+        button {
+            flex: 1; padding: 10px 5px; background-color: #2b2b36; color: #fff;
+            border: 1px solid #555; border-radius: 6px; cursor: pointer;
+            font-size: 0.85rem; font-weight: bold; transition: all 0.2s;
+        }
+        button:hover { background-color: var(--accent); color: #000; }
+        button:active { transform: scale(0.95); }
+
+        .math-line { margin-bottom: 8px; font-size: 1rem; }
+        
+        canvas { display: block; width: 100%; height: 100%; }
+        .canvas-wrapper { flex: 1; position: relative; min-height: 0; }
+
+        #leyenda {
+            position: absolute; top: 15px; left: 15px;
+            background: rgba(0,0,0,0.6); padding: 10px; border-radius: 6px;
+            font-size: 0.8rem; pointer-events: none; z-index: 10;
+        }
+        .leyenda-item { margin: 4px 0; display: flex; align-items: center; gap: 6px; }
+        .color-box { width: 12px; height: 12px; border-radius: 2px; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <div id="view-3d" class="panel">
+        <div id="leyenda">
+            <div class="leyenda-item"><div class="color-box" style="background:#ff3333;"></div> Peso (W)</div>
+            <div class="leyenda-item"><div class="color-box" style="background:#33ff33;"></div> Normal (N)</div>
+            <div class="leyenda-item"><div class="color-box" style="background:#3333ff;"></div> Fricción (Fr)</div>
+            <div class="leyenda-item"><div class="color-box" style="background:#ffff33;"></div> Fuerza X (Px)</div>
+            <div class="leyenda-item"><div class="color-box" style="background:#ff8800;"></div> Empuje (F_app)</div>
+        </div>
+        <div id="canvas-container" class="canvas-wrapper"></div>
+    </div>
+
+    <div id="view-controls" class="panel">
+        <h2>Parámetros Dinámicos</h2>
+        <div class="control-group">
+            <label><span>Ángulo de Inclinación (&theta;)</span> <span id="val-angle">30°</span></label>
+            <input type="range" id="slider-angle" min="0" max="85" step="1" value="30">
+        </div>
+        <div class="control-group">
+            <label><span>Masa (m)</span> <span id="val-mass">10 kg</span></label>
+            <input type="range" id="slider-mass" min="1" max="50" step="1" value="10">
+        </div>
+        <div class="control-group">
+            <label><span>Coef. de Fricción (&mu;)</span> <span id="val-mu">0.20</span></label>
+            <input type="range" id="slider-mu" min="0" max="1" step="0.01" value="0.2">
+        </div>
+        <div class="control-group">
+            <label><span style="color:#ff8800; font-weight:bold;">Empuje Hacia Arriba (F_app)</span> <span id="val-fapp" style="color:#ff8800;">0 N</span></label>
+            <input type="range" id="slider-fapp" class="slider-orange" min="0" max="400" step="1" value="0">
+        </div>
+
+        <div class="telemetry">
+            <div>⏱ <span id="telemetry-time">0.00 s</span></div>
+            <div>🚀 <span id="telemetry-vel">0.00 m/s</span></div>
+        </div>
+
+        <div class="btn-group">
+            <button id="btn-play">▶ Iniciar / Pausar</button>
+            <button id="btn-bottom">⬇️ A la Base</button>
+            <button id="btn-reset">🔄 Arriba</button>
+        </div>
+    </div>
+
+    <div id="view-dcl" class="panel">
+        <h2>Diagrama de Cuerpo Libre (DCL)</h2>
+        <div class="canvas-wrapper">
+            <canvas id="fbdCanvas"></canvas>
+        </div>
+    </div>
+
+    <div id="view-math" class="panel">
+        <h2>Análisis Matemático</h2>
+        <div id="eq-peso" class="math-line"></div>
+        <div id="eq-friccion" class="math-line"></div>
+        <div id="eq-fapp" class="math-line"></div>
+        <div id="eq-neta" class="math-line" style="margin-top: 5px; padding-top: 5px; border-top: 1px solid #444;"></div>
+        <div id="eq-aceleracion" class="math-line"></div>
+    </div>
+
+    <div id="view-energy" class="panel">
+        <h2>Energía del Sistema (Joules)</h2>
+        <div class="canvas-wrapper">
+            <canvas id="energyChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const g = 9.81; 
+        let state = { angle: 30, mass: 10, mu: 0.2, fApp: 0 };
+        let sim = { isPlaying: false, s: 0, v: 0, t: 0, lastTime: 0, lastChartT: 0 };
+        const RAMP_LENGTH = 20;
+
+        // --- THREE.JS ---
+        const container3D = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#121216');
+        const camera = new THREE.PerspectiveCamera(45, container3D.clientWidth / container3D.clientHeight, 0.1, 1000);
+        camera.position.set(18, 12, 30);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container3D.clientWidth, container3D.clientHeight);
+        renderer.shadowMap.enabled = true;
+        container3D.appendChild(renderer.domElement);
+        
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; controls.target.set(10, 5, 0);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(10, 20, 10); dirLight.castShadow = true; scene.add(dirLight);
+
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: 0x1a1a20 }));
+        ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+        const wedgeMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x3a3a48, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+        scene.add(wedgeMesh);
+
+        const boxSize = 2.5;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(boxSize, boxSize, boxSize), new THREE.MeshStandardMaterial({ color: 0x00d2ff, roughness: 0.2 }));
+        box.castShadow = true; scene.add(box);
+
+        const origin = new THREE.Vector3(0, 0, 0);
+        const arrowW = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), origin, 1, 0xff3333, 1, 0.5); 
+        const arrowN = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), origin, 1, 0x33ff33, 1, 0.5); 
+        const arrowFr = new THREE.ArrowHelper(new THREE.Vector3(-1, 0, 0), origin, 1, 0x3333ff, 1, 0.5); 
+        const arrowPx = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), origin, 1, 0xffff33, 1, 0.5); 
+        const arrowFapp = new THREE.ArrowHelper(new THREE.Vector3(-1, 0, 0), origin, 1, 0xff8800, 1, 0.5); // Apunta arriba (negativo X local)
+        box.add(arrowW); box.add(arrowN); box.add(arrowFr); box.add(arrowPx); box.add(arrowFapp);
+
+        // --- CHART.JS ---
+        const ctxChart = document.getElementById('energyChart').getContext('2d');
+        const energyChart = new Chart(ctxChart, {
+            type: 'line',
+            data: { labels: [], datasets: [
+                { label: 'Total (Em)', data: [], borderColor: '#ffffff', borderWidth: 2, pointRadius: 0 },
+                { label: 'Potencial (Ep)', data: [], borderColor: '#ff3333', backgroundColor: 'rgba(255, 51, 51, 0.1)', borderWidth: 2, fill: true, pointRadius: 0 },
+                { label: 'Cinética (Ek)', data: [], borderColor: '#00d2ff', backgroundColor: 'rgba(0, 210, 255, 0.1)', borderWidth: 2, fill: true, pointRadius: 0 }
+            ]},
+            options: { responsive: true, maintainAspectRatio: false, animation: false,
+                plugins: { legend: { labels: { color: '#aaa', boxWidth: 10 } } }, 
+                scales: { x: { ticks: { color: '#666' } }, y: { ticks: { color: '#666' } } } 
+            }
+        });
+
+        // --- DCL y Lógica ---
+        function calculateForces() {
+            const rad = state.angle * Math.PI / 180;
+            const W = state.mass * g;
+            const Px = W * Math.sin(rad); // Baja rampa (+)
+            const N = W * Math.cos(rad);
+            const Fapp = -state.fApp; // Sube rampa (-)
+            const Fr_max = state.mu * N;
+            
+            let Fnet_no_fr = Px + Fapp;
+            let Fr = 0;
+
+            if (Math.abs(sim.v) > 0.01) { 
+                Fr = -Math.sign(sim.v) * Fr_max; 
+            } else { 
+                if (Math.abs(Fnet_no_fr) <= Fr_max) Fr = -Fnet_no_fr;
+                else Fr = -Math.sign(Fnet_no_fr) * Fr_max;
+            }
+            
+            const Fnet = Fnet_no_fr + Fr;
+            const a = Fnet / state.mass;
+            return { rad, W, Px, N, Fapp, Fr_max, Fr, Fnet, a };
+        }
+
+        function drawFBD(f) {
+            const canvas = document.getElementById('fbdCanvas');
+            canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            
+            ctx.clearRect(0, 0, w, h); ctx.save(); ctx.translate(w/2, h/2);
+            drawArrow(ctx, 0, 0, 0, 60, '#ff3333', `W=${f.W.toFixed(0)}N`, -40, 20);
+            
+            ctx.rotate(f.rad);
+            ctx.beginPath(); ctx.moveTo(-w/2, 20); ctx.lineTo(w/2, 20); ctx.strokeStyle = '#555'; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+            
+            ctx.fillStyle = 'rgba(0, 210, 255, 0.2)'; ctx.strokeStyle = '#00d2ff'; ctx.fillRect(-20, -20, 40, 40); ctx.strokeRect(-20, -20, 40, 40);
+            
+            drawArrow(ctx, 0, -20, 0, -70, '#33ff33', `N=${f.N.toFixed(0)}N`, 10, -5);
+            drawArrow(ctx, 20, 0, 80, 0, '#ffff33', `Px=${f.Px.toFixed(0)}N`, 5, 20);
+            
+            if (state.fApp > 0) drawArrow(ctx, -20, 0, -90, 0, '#ff8800', `Fapp=${state.fApp.toFixed(0)}N`, -100, -15);
+            if (Math.abs(f.Fr) > 0.1) drawArrow(ctx, f.Fr < 0 ? -20 : 20, 20, f.Fr < 0 ? -70 : 70, 20, '#3333ff', `Fr=${Math.abs(f.Fr).toFixed(0)}N`, f.Fr < 0 ? -80 : 10, 15);
+
+            ctx.restore();
+        }
+
+        function drawArrow(ctx, fromX, fromY, toX, toY, color, label, offX, offY) {
+            const head = 10, ang = Math.atan2(toY - fromY, toX - fromX);
+            ctx.beginPath(); ctx.moveTo(fromX, fromY); ctx.lineTo(toX, toY); ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(toX, toY); ctx.lineTo(toX - head * Math.cos(ang - Math.PI/6), toY - head * Math.sin(ang - Math.PI/6)); ctx.lineTo(toX - head * Math.cos(ang + Math.PI/6), toY - head * Math.sin(ang + Math.PI/6));
+            ctx.fillStyle = color; ctx.fill(); ctx.font = '12px Arial'; ctx.fillText(label, toX + offX, toY + offY);
+        }
+
+        function updateEnvironment() {
+            const f = calculateForces();
+
+            d3.select('#val-angle').text(`${state.angle}°`); d3.select('#val-mass').text(`${state.mass} kg`);
+            d3.select('#val-mu').text(`${state.mu.toFixed(2)}`); d3.select('#val-fapp').text(`${state.fApp} N`);
+
+            const height = RAMP_LENGTH * Math.tan(f.rad);
+            const vertices = new Float32Array([
+                0, 0, 5, RAMP_LENGTH, 0, 5, 0, height, 5, 0, 0, -5, RAMP_LENGTH, 0, -5, 0, height, -5, 
+                0, 0, 5, 0, 0, -5, RAMP_LENGTH, 0, -5, RAMP_LENGTH, 0, -5, RAMP_LENGTH, 0, 5, 0, 0, 5, 
+                0, 0, 5, 0, height, 5, 0, height, -5, 0, height, -5, 0, 0, -5, 0, 0, 5, 
+                RAMP_LENGTH, 0, 5, RAMP_LENGTH, 0, -5, 0, height, -5, 0, height, -5, 0, height, 5, RAMP_LENGTH, 0, 5
+            ]);
+            wedgeMesh.geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3)); wedgeMesh.geometry.computeVertexNormals();
+
+            const sc = 0.04; 
+            arrowW.setDirection(new THREE.Vector3(Math.sin(f.rad), -Math.cos(f.rad), 0).normalize()); arrowW.setLength(Math.max(f.W * sc, 1));
+            arrowN.setDirection(new THREE.Vector3(0, 1, 0)); arrowN.setLength(Math.max(f.N * sc, 1));
+            arrowPx.setDirection(new THREE.Vector3(1, 0, 0)); arrowPx.setLength(Math.max(f.Px * sc, 1));
+            
+            if(state.fApp > 0) { arrowFapp.visible = true; arrowFapp.setLength(Math.max(state.fApp * sc, 1)); } else { arrowFapp.visible = false; }
+            if(Math.abs(f.Fr) > 0.1) { arrowFr.visible = true; arrowFr.setDirection(new THREE.Vector3(Math.sign(f.Fr), 0, 0)); arrowFr.setLength(Math.max(Math.abs(f.Fr) * sc, 1)); } else { arrowFr.visible = false; }
+
+            drawFBD(f);
+
+            katex.render(`P_x = mg \\sin(\\theta) = ${f.Px.toFixed(1)}\\text{ N (Baja)}`, document.getElementById('eq-peso'));
+            katex.render(`F_{app} = ${state.fApp.toFixed(1)}\\text{ N (Sube)}`, document.getElementById('eq-fapp'));
+            katex.render(`F_r = \\mu N = ${Math.abs(f.Fr).toFixed(1)}\\text{ N ${f.Fr > 0 ? '(Baja)' : f.Fr < 0 ? '(Sube)' : '(Estático)'}}`, document.getElementById('eq-friccion'));
+            
+            let dir = f.Fnet > 0 ? "Baja" : f.Fnet < 0 ? "Sube" : "Reposo";
+            katex.render(`\\sum F_x = P_x - F_{app} + F_r = ${Math.abs(f.Fnet).toFixed(1)}\\text{ N (Hacia ${dir})}`, document.getElementById('eq-neta'));
+            katex.render(`a = \\frac{\\sum F_x}{m} = ${Math.abs(f.a).toFixed(2)}\\text{ m/s}^2`, document.getElementById('eq-aceleracion'));
+
+            updateBlockPosition();
+            if(sim.t === 0) updateEnergyChart();
+        }
+
+        function updateBlockPosition() {
+            const rad = state.angle * Math.PI / 180;
+            const maxDist = RAMP_LENGTH / Math.cos(rad); 
+            
+            if (sim.s >= maxDist) { sim.s = maxDist; if (sim.v > 0) sim.v = 0; }
+            if (sim.s <= 0) { sim.s = 0; if (sim.v < 0) sim.v = 0; }
+            
+            const boxX = sim.s * Math.cos(rad) + (boxSize / 2) * Math.sin(rad);
+            const boxY = RAMP_LENGTH * Math.tan(rad) - sim.s * Math.sin(rad) + (boxSize / 2) * Math.cos(rad);
+            box.position.set(boxX, boxY, 0); box.rotation.z = -rad; 
+        }
+
+        function updateEnergyChart() {
+            const maxDist = RAMP_LENGTH / Math.cos(state.angle * Math.PI / 180);
+            let h = (maxDist - sim.s) * Math.sin(state.angle * Math.PI / 180); 
+            
+            let Ep = state.mass * g * h, Ek = 0.5 * state.mass * Math.pow(sim.v, 2), Em = Ep + Ek;
+
+            energyChart.data.labels.push(sim.t.toFixed(1));
+            energyChart.data.datasets[0].data.push(Em); energyChart.data.datasets[1].data.push(Ep); energyChart.data.datasets[2].data.push(Ek); 
+            if(energyChart.data.labels.length > 50) { energyChart.data.labels.shift(); energyChart.data.datasets.forEach(ds => ds.data.shift()); }
+            energyChart.update();
+        }
+
+        // --- BUCLE Y EVENTOS ---
+        function togglePlay() { sim.isPlaying = !sim.isPlaying; if (sim.isPlaying) sim.lastTime = performance.now(); }
+        function resetToTop() { sim.isPlaying = false; sim.s = 0; sim.v = 0; sim.t = 0; resetUI(); }
+        function resetToBottom() { 
+            sim.isPlaying = false; 
+            sim.s = RAMP_LENGTH / Math.cos(state.angle * Math.PI / 180); 
+            sim.v = 0; sim.t = 0; resetUI(); 
+        }
+        function resetUI() {
+            document.getElementById('telemetry-time').innerText = "0.00 s"; document.getElementById('telemetry-vel').innerText = "0.00 m/s";
+            energyChart.data.labels = []; energyChart.data.datasets.forEach(ds => ds.data = []); sim.lastChartT = 0; energyChart.update(); updateEnvironment();
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            if (!sim.lastTime) sim.lastTime = time;
+            const dt = (time - sim.lastTime) / 1000; sim.lastTime = time;
+
+            if (sim.isPlaying) {
+                const f = calculateForces();
+                
+                if (Math.abs(sim.v) <= 0.01 && Math.abs(f.Fnet) < 0.01) {
+                    sim.v = 0; sim.isPlaying = false; // Reposo total
+                } else {
+                    sim.v += f.a * dt; 
+                    sim.s += sim.v * dt;
+                    sim.t += dt;
+                    
+                    const maxDist = RAMP_LENGTH / Math.cos(f.rad);
+                    if (sim.s >= maxDist || sim.s <= 0) { sim.isPlaying = false; }
+                    
+                    document.getElementById('telemetry-time').innerText = `${sim.t.toFixed(2)} s`;
+                    let sign = sim.v < 0 ? "▲ " : "▼ ";
+                    document.getElementById('telemetry-vel').innerText = `${sign}${Math.abs(sim.v).toFixed(2)} m/s`;
+
+                    if (sim.t - sim.lastChartT > 0.1) { updateEnergyChart(); sim.lastChartT = sim.t; }
+                }
+                updateEnvironment();
+            }
+            controls.update(); renderer.render(scene, camera);
+        }
+
+        ['slider-angle', 'slider-mass', 'slider-mu', 'slider-fapp'].forEach(id => {
+            document.getElementById(id).addEventListener('input', (e) => { state[id.replace('slider-', '').replace('fapp', 'fApp')] = parseFloat(e.target.value); updateEnvironment(); });
+        });
+        document.getElementById('btn-play').addEventListener('click', togglePlay);
+        document.getElementById('btn-reset').addEventListener('click', resetToTop);
+        document.getElementById('btn-bottom').addEventListener('click', resetToBottom);
+        window.addEventListener('resize', () => { camera.aspect = container3D.clientWidth / container3D.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(container3D.clientWidth, container3D.clientHeight); updateEnvironment(); });
+        
+        resetToTop(); requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
