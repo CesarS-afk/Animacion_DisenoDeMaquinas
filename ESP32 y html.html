@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor de Sensores ESP32</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #f0f2f5;
+      color: #333;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .card {
+      background: #ffffff;
+      padding: 2.5rem 2rem;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+    }
+    h2 {
+      margin-bottom: 1.5rem;
+      color: #1a1a1a;
+      font-size: 1.5rem;
+    }
+    .config-box {
+      margin-bottom: 1.8rem;
+      text-align: left;
+    }
+    .config-box label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #555;
+      display: block;
+      margin-bottom: 6px;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 1rem;
+      border: 2px solid #e1e4e8;
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.2s;
+      text-align: center;
+    }
+    input[type="text"]:focus {
+      border-color: #007bff;
+    }
+    .metric {
+      background: #f8f9fa;
+      padding: 1.2rem 1rem;
+      margin-bottom: 1rem;
+      border-radius: 12px;
+      border: 1px solid #eaedf0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .metric-title {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: #666;
+    }
+    .metric-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #007bff;
+    }
+    .status {
+      font-size: 0.8rem;
+      color: #888;
+      margin-top: 1.2rem;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>Lecturas ESP32</h2>
+    
+    <div class="config-box">
+      <label for="ipInput">Dirección IP de la ESP32:</label>
+      <input type="text" id="ipInput" placeholder="Ej: 192.168.43.200">
+    </div>
+
+    <div class="metric">
+      <span class="metric-title">Distancia</span>
+      <span id="distVal" class="metric-value">-- cm</span>
+    </div>
+
+    <div class="metric">
+      <span class="metric-title">Temperatura</span>
+      <span id="tempVal" class="metric-value">-- °C</span>
+    </div>
+
+    <div class="metric">
+      <span class="metric-title">Humedad</span>
+      <span id="humVal" class="metric-value">-- %</span>
+    </div>
+
+    <div class="status" id="statusMsg">Ingrese la IP y presione fuera del cuadro.</div>
+  </div>
+
+  <script>
+    let timer = null;
+
+    function fetchData() {
+      const ip = document.getElementById('ipInput').value.trim();
+      const statusMsg = document.getElementById('statusMsg');
+
+      if (!ip) {
+        statusMsg.innerText = "Esperando dirección IP...";
+        return;
+      }
+
+      fetch(`http://${ip}/data`)
+        .then(response => {
+          if (!response.ok) throw new Error('Error en la respuesta');
+          return response.json();
+        })
+        .then(data => {
+          // Actualización Distancia
+          document.getElementById('distVal').innerText = data.distancia > 0 
+            ? data.distancia.toFixed(1) + " cm" 
+            : "Fuera de rango";
+          
+          // Actualización Temperatura
+          document.getElementById('tempVal').innerText = data.temperatura >= 0 
+            ? data.temperatura.toFixed(1) + " °C" 
+            : "Error";
+
+          // Actualización Humedad
+          document.getElementById('humVal').innerText = data.humedad >= 0 
+            ? data.humedad.toFixed(1) + " %" 
+            : "Error";
+
+          statusMsg.innerText = "Última actualización: " + new Date().toLocaleTimeString();
+        })
+        .catch(err => {
+          statusMsg.innerText = "Error de conexión con " + ip;
+        });
+    }
+
+    document.getElementById('ipInput').addEventListener('change', () => {
+      if (timer) clearInterval(timer);
+      fetchData();
+      timer = setInterval(fetchData, 2000); // Consulta datos cada 2 segundos
+    });
+  </script>
+</body>
+</html>
