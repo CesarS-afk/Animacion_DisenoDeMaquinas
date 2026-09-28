@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HMI Industrial: Cortadora de Queso Automatizada (Versión Final Completa)</title>
+    
+    <!-- Dependencias -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #0d1117; --panel-bg: #161b22;
+            --text-color: #c9d1d9; --accent: #ffb000;
+            --border-color: #30363d; --alert: #f85149;
+            --success: #3fb950; --secondary: #58a6ff;
+        }
+        body {
+            margin: 0; padding: 10px; font-family: 'Segoe UI', Tahoma, sans-serif;
+            background-color: var(--bg-color); color: var(--text-color);
+            display: grid; 
+            grid-template-columns: 1fr 1fr 36%; 
+            grid-template-rows: 55vh 45vh;
+            gap: 15px; min-height: 100vh; box-sizing: border-box;
+            overflow-y: auto;
+        }
+        
+        .panel { 
+            background: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 15px; position: relative;
+            display: flex; flex-direction: column; overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+        }
+        
+        #view-3d { grid-column: 1 / span 2; grid-row: 1; padding: 0; }
+        #view-dcl { grid-column: 1; grid-row: 2; }
+        #view-math { grid-column: 2; grid-row: 2; overflow-y: auto; }
+        
+        #right-col {
+            grid-column: 3; grid-row: 1 / span 2;
+            display: flex; flex-direction: column; gap: 12px;
+            height: 100%; overflow-y: auto;
+            padding-right: 5px;
+        }
+        
+        #view-controls { flex: 0 0 auto; overflow: visible; padding-bottom: 10px; }
+        #view-energy { flex: 0 0 auto; display: flex; flex-direction: column; gap: 15px; }
+
+        h2 { margin: 0 0 10px 0; font-size: 1.1rem; color: var(--accent); border-bottom: 1px solid var(--border-color); padding-bottom: 5px; }
+        
+        .control-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px;}
+        .control-group label { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; align-items: center; }
+        input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+        
+        .input-num {
+            background: var(--bg-color); border: 1px solid var(--border-color);
+            color: var(--accent); font-family: monospace; font-size: 0.85rem;
+            padding: 2px 6px; border-radius: 4px; width: 75px; text-align: right;
+        }
+        .input-num:focus { outline: 1px solid var(--accent); }
+
+        .telemetry {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+            background: var(--bg-color); padding: 8px; border-radius: 6px; 
+            border: 1px solid var(--border-color); font-family: monospace; 
+            font-size: 0.85rem; color: var(--accent); margin-bottom: 8px;
+        }
+
+        .hmi-log {
+            background: #0d1117; padding: 10px; border-radius: 6px; border: 1px dashed var(--secondary);
+            font-family: monospace; font-size: 0.85rem; color: var(--text-color); margin-bottom: 10px;
+        }
+        .hmi-log .log-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+        .hmi-log .log-total { border-top: 1px solid var(--border-color); margin-top: 6px; padding-top: 6px; font-weight: bold; color: var(--accent); }
+        .hmi-log .log-proj { font-weight: bold; color: var(--success); }
+
+        .btn-group { display: flex; gap: 8px; }
+        button {
+            flex: 1; padding: 10px 5px; background-color: #21262d; color: #fff;
+            border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;
+            font-size: 0.85rem; font-weight: bold; transition: all 0.2s;
+        }
+        button:hover:not(:disabled) { background-color: var(--accent); color: #000; border-color: var(--accent); }
+        button:active:not(:disabled) { transform: scale(0.95); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-cut { background-color: #d29922; color: #000; border-color: #d29922; }
+
+        .math-line { margin-bottom: 6px; font-size: 0.95rem; }
+        
+        canvas { display: block; width: 100%; height: 100%; }
+        .canvas-wrapper { position: relative; min-height: 0; }
+
+        .leyenda-box {
+            position: absolute; top: 10px; left: 10px;
+            background: rgba(13, 17, 23, 0.8); padding: 10px; border-radius: 6px;
+            font-size: 0.8rem; pointer-events: none; z-index: 10; border: 1px solid var(--border-color);
+        }
+        .leyenda-item { margin: 4px 0; display: flex; align-items: center; gap: 6px; }
+        .color-box { width: 12px; height: 12px; border-radius: 3px; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <div id="view-3d" class="panel">
+        <div class="canvas-wrapper" style="height: 100%;">
+            <div class="leyenda-box">
+                <div class="leyenda-item"><div class="color-box" style="background:#ffdd55;"></div> Queso</div>
+                <div class="leyenda-item"><div class="color-box" style="background:#8b949e;"></div> Eje y Placa</div>
+                <div class="leyenda-item"><div class="color-box" style="background:#f85149;"></div> Lira de Corte</div>
+            </div>
+            <div id="canvas-container" style="width: 100%; height: 100%;"></div>
+        </div>
+    </div>
+
+    <div id="right-col">
+        <div id="view-controls" class="panel">
+            <h2>Parámetros Operativos (Lote y Corte)</h2>
+            
+            <div class="control-group">
+                <label>
+                    <span>Densidad Queso (&rho;)</span> 
+                    <input type="number" id="input-density" class="input-num" min="800" max="1300" step="5" value="1020"> kg/m³
+                </label>
+                <input type="range" id="slider-density" min="950" max="1200" step="5" value="1020">
+            </div>
+            <div class="control-group">
+                <label><span>Largo Queso (L)</span> <span id="val-length">30.0 cm</span></label>
+                <input type="range" id="slider-length" min="10" max="40" step="1" value="30">
+            </div>
+            <div class="control-group">
+                <label><span>Ancho y Alto (W x H)</span> <span id="val-cross">19 x 16 cm</span></label>
+                <div style="display:flex; gap:5px;">
+                    <input type="range" id="slider-width" min="10" max="25" step="1" value="19" title="Ancho (W)">
+                    <input type="range" id="slider-height" min="10" max="25" step="1" value="16" title="Alto (H)">
+                </div>
+            </div>
+            <div class="control-group">
+                <label><span style="color:#f85149;">Tamaño de Corte (Lira)</span> <span id="val-cutSize" style="color:#f85149;">2.0 cm</span></label>
+                <input type="range" id="slider-cutSize" min="0.5" max="5" step="0.5" value="2">
+            </div>
+            <div class="control-group">
+                <label><span style="color:var(--secondary);">Vel. Avance Tornillo (v)</span> <span id="val-speed" style="color:var(--secondary);">15 mm/s</span></label>
+                <input type="range" id="slider-speed" min="5" max="50" step="1" value="15">
+            </div>
+
+            <div class="telemetry">
+                <div title="Volumen" style="grid-column: span 2;">📦 <span id="telemetry-vol">0.00 m³ (0 cm³)</span></div>
+                <div title="Masa">⚖️ <span id="telemetry-mass">0.00 kg</span></div>
+                <div title="Corriente (Amp)">🔌 <span id="telemetry-amp">0.0 A</span></div>
+                <div title="RPM">⚙️ <span id="telemetry-rpm">0 RPM</span></div>
+                <div title="Potencia">⚡ <span id="telemetry-power">0.0 W</span></div>
+            </div>
+
+            <div class="hmi-log">
+                <div class="log-row"><span>🟢 Etapa 1 (Avance):</span> <span id="log-s1">0.0 s | 0.0 W</span></div>
+                <div class="log-row"><span>🔵 Etapa 2 (Corte):</span> <span id="log-s2">0.0 s | 0.0 W</span></div>
+                <div class="log-row log-total"><span>📊 Total Ciclo:</span> <span id="log-total">0.0 s | 0.0 J</span></div>
+                <div class="log-row log-proj"><span>⏱️ Proyección (1h):</span> <span id="log-proj">Pendiente de ciclo</span></div>
+            </div>
+
+            <div class="btn-group">
+                <button id="btn-play">▶ Iniciar Avance</button>
+                <button id="btn-reset">🔄 Resetear Lote</button>
+            </div>
+        </div>
+
+        <div id="view-energy" class="panel">
+            <h2>Esfuerzo Mecánico vs Avance</h2>
+            <div class="canvas-wrapper" style="height: 220px;">
+                <canvas id="mechanicsChart"></canvas>
+            </div>
+            
+            <h2 style="margin-top: 10px;">Diagrama de Goodman (Fatiga)</h2>
+            <div class="canvas-wrapper" style="height: 220px;">
+                <canvas id="goodmanChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-dcl" class="panel">
+        <h2>DCL: Sistema Operativo</h2>
+        <div class="canvas-wrapper" style="height: 100%;">
+            <div class="leyenda-box" style="padding: 6px; font-size: 0.75rem;">
+                <div class="leyenda-item"><div class="color-box" style="background:#58a6ff;"></div> F (Avance)</div>
+                <div class="leyenda-item"><div class="color-box" style="background:#ffdd55;"></div> E (Resist. Queso)</div>
+                <div class="leyenda-item"><div class="color-box" style="background:#f85149;"></div> Fcorte (Lira)</div>
+                <div class="leyenda-item"><div class="color-box" style="background:#3fb950;"></div> W (Peso)</div>
+                <div class="leyenda-item"><div class="color-box" style="background:#a371f7;"></div> N (Normal)</div>
+            </div>
+            <canvas id="fbdCanvas"></canvas>
+        </div>
+    </div>
+
+    <div id="view-math" class="panel">
+        <h2>Modelo Matemático Activo</h2>
+        <div id="eq-vol" class="math-line"></div>
+        <div id="eq-empuje" class="math-line"></div>
+        <div id="eq-carga" class="math-line"></div>
+        <div id="eq-torque" class="math-line"></div>
+        <div id="eq-potencia" class="math-line"></div>
+        <div id="eq-corriente" class="math-line"></div>
+        <div id="eq-fatiga1" class="math-line" style="margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border-color);"></div>
+        <div id="eq-fatiga2" class="math-line"></div>
+        <div id="eq-vida" class="math-line" style="font-weight: bold; color: var(--secondary);"></div>
+    </div>
+
+    <script>
+        const g = 9.81;
+        const SF = 3; 
+        
+        const d_m = 0.0070358, l_pitch = 0.0252476, alpha = 14.5 * (Math.PI / 180), f = 0.23, d_c = 1.5 * d_m, f_c = 0.17;
+        const RESISTENCIA_ALAMBRE = 18; 
+        
+        const d_r = 0.0061214; 
+        const Area_t = Math.PI * Math.pow(d_r, 2) / 4; 
+        const S_ut = 500; 
+        const S_e = 250;  
+
+        let state = { density: 1020, length: 30, width: 19, height: 16, cutSize: 2, advanceSpeed: 15 };
+        
+        let sim = { 
+            phase: 0, x: 0, lastTime: 0, lastChartX: 0,
+            t1: 0, w1_sum: 0, w1_count: 0,
+            t2: 0, w2_sum: 0, w2_count: 0,
+            finalCyclesPH: 0, finalEnergyPH: 0, completed: false
+        };
+
+        const container3D = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#0d1117');
+        const camera = new THREE.PerspectiveCamera(45, container3D.clientWidth / container3D.clientHeight, 0.1, 1000);
+        camera.position.set(4, 4, 7);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container3D.clientWidth, container3D.clientHeight);
+        renderer.shadowMap.enabled = true;
+        container3D.appendChild(renderer.domElement);
+        
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; controls.target.set(0, 0.5, 0);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(5, 10, 5); dirLight.castShadow = true; scene.add(dirLight);
+
+        const table = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 4), new THREE.MeshStandardMaterial({ color: 0x30363d, metalness: 0.8 }));
+        table.position.set(0, -0.1, 0); table.receiveShadow = true; scene.add(table);
+
+        const railL = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 0.1), new THREE.MeshStandardMaterial({ color: 0x555555 }));
+        railL.position.set(-1, 0.25, 1.5); scene.add(railL);
+        const railR = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 0.1), new THREE.MeshStandardMaterial({ color: 0x555555 }));
+        railR.position.set(-1, 0.25, -1.5); scene.add(railR);
+
+        const motorBlock = new THREE.Mesh(new THREE.BoxGeometry(1, 1.5, 1.5), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 }));
+        scene.add(motorBlock);
+
+        const cutterGroup = new THREE.Group();
+        cutterGroup.position.set(2.5, 1.4, 0);
+        
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0xf85149 });
+        const frameT = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 3.4), frameMat);
+        frameT.position.set(0, 1.6, 0);
+        const frameB = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 3.4), frameMat);
+        frameB.position.set(0, -1.6, 0);
+        const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.0, 0.2), frameMat);
+        frameL.position.set(0, 0, 1.6);
+        const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.0, 0.2), frameMat);
+        frameR.position.set(0, 0, -1.6);
+        cutterGroup.add(frameT, frameB, frameL, frameR);
+
+        const wiresGroup = new THREE.Group();
+        cutterGroup.add(wiresGroup);
+        scene.add(cutterGroup);
+
+        function rebuildWires() {
+            while(wiresGroup.children.length > 0) { wiresGroup.remove(wiresGroup.children[0]); }
+            const wU = state.width / 10, hU = state.height / 10, cutU = state.cutSize / 10;
+            const mat = new THREE.MeshBasicMaterial({color: 0xcccccc});
+            for(let z = -wU/2 + cutU; z < wU/2; z += cutU) {
+                const w = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, hU), mat);
+                w.position.set(0, 0, z); wiresGroup.add(w);
+            }
+            for(let y = -hU/2 + cutU; y < hU/2; y += cutU) {
+                const w = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, wU), mat);
+                w.rotation.x = Math.PI/2; w.position.set(0, y, 0); wiresGroup.add(w);
+            }
+        }
+
+        const cheeseMat = new THREE.MeshStandardMaterial({ color: 0xffdd55, roughness: 0.7 });
+        const cheese = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), cheeseMat);
+        cheese.castShadow = true; scene.add(cheese);
+
+        const pusher = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.5, 2.5), new THREE.MeshStandardMaterial({ color: 0x8b949e, metalness: 0.6 }));
+        pusher.castShadow = true; scene.add(pusher);
+
+        const screwLength = 6.4; 
+        const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, screwLength, 6), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.9 }));
+        screw.rotation.z = Math.PI / 2; 
+        scene.add(screw);
+
+        const ctxChart = document.getElementById('mechanicsChart').getContext('2d');
+        const mechChart = new Chart(ctxChart, {
+            type: 'line',
+            data: { labels: [], datasets: [
+                { label: 'Carga Trabajo (N)', data: [], borderColor: '#ffb000', borderWidth: 2, pointRadius: 0, yAxisID: 'y' },
+                { label: 'Potencia (W)', data: [], borderColor: '#58a6ff', borderWidth: 2, pointRadius: 0, yAxisID: 'y1' }
+            ]},
+            options: { responsive: true, maintainAspectRatio: false, animation: false,
+                plugins: { legend: { labels: { color: '#c9d1d9', boxWidth: 10 } } }, 
+                scales: { 
+                    x: { ticks: { color: '#8b949e' }, grid: { color: '#30363d' } }, 
+                    y: { type: 'linear', display: true, position: 'left', ticks: { color: '#ffb000' }, grid: { color: '#30363d' } },
+                    y1: { type: 'linear', display: true, position: 'right', ticks: { color: '#58a6ff' }, grid: { drawOnChartArea: false } }
+                } 
+            }
+        });
+
+        const ctxGoodman = document.getElementById('goodmanChart').getContext('2d');
+        const goodmanChart = new Chart(ctxGoodman, {
+            type: 'scatter',
+            data: {
+                datasets: [
+                    {
+                        label: 'Línea de Falla (Goodman)',
+                        data: [{x: 0, y: S_e}, {x: S_ut, y: 0}],
+                        borderColor: '#f85149', borderWidth: 2, showLine: true, fill: false, pointRadius: 0
+                    },
+                    {
+                        label: 'Estado de Operación',
+                        data: [{x: 0, y: 0}],
+                        backgroundColor: '#3fb950', borderColor: '#3fb950', pointRadius: 6
+                    }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, animation: false,
+                plugins: { legend: { labels: { color: '#c9d1d9', boxWidth: 10 } } }, 
+                scales: { 
+                    x: { title: { display: true, text: 'Esfuerzo Medio σm (MPa)', color: '#8b949e' }, ticks: { color: '#8b949e' }, grid: { color: '#30363d' }, min: 0, max: S_ut }, 
+                    y: { title: { display: true, text: 'Esfuerzo Alterno σa (MPa)', color: '#8b949e' }, ticks: { color: '#8b949e' }, grid: { color: '#30363d' }, min: 0, max: S_e }
+                } 
+            }
+        });
+
+        function calculatePhysics() {
+            const V_cm3 = state.width * state.height * state.length;
+            const V = V_cm3 / 1000000;
+            const mass = state.density * V;
+            const E = mass * g; 
+            
+            let F = E * SF; 
+            let Fc = 0;
+
+            const numAlambresHorizontales = Math.floor(state.height / state.cutSize);
+            const numAlambresVerticales = Math.floor(state.width / state.cutSize);
+            const F_corte_max = (numAlambresHorizontales + numAlambresVerticales) * RESISTENCIA_ALAMBRE;
+
+            if (sim.phase === 3) {
+                Fc = F_corte_max;
+                F += Fc;
+            }
+
+            const secAlpha = 1 / Math.cos(alpha);
+            const num = l_pitch + Math.PI * f * d_m * secAlpha;
+            const den = Math.PI * d_m - f * l_pitch * secAlpha;
+            const T_thread = (F * d_m / 2) * (num / den);
+            const T_collar = (F * f_c * d_c) / 2;
+            const T_R = T_thread + T_collar;
+
+            const omega_rad_s = ((state.advanceSpeed / 1000) / l_pitch) * (2 * Math.PI);
+            const rpm = (omega_rad_s * 60) / (2 * Math.PI);
+            const power = T_R * omega_rad_s;
+            
+            const p_in = power / 0.80; 
+            const current = p_in / (Math.sqrt(3) * 220 * 0.85); 
+
+            const F_total = (E * SF) + F_corte_max; 
+            const sigma_max = (F_total / Area_t) / 1e6; 
+            const sigma_min = 0; 
+            const sigma_m = (sigma_max + sigma_min) / 2;
+            const sigma_a = (sigma_max - sigma_min) / 2;
+            const fs_fatiga = 1 / ((sigma_a / S_e) + (sigma_m / S_ut));
+
+            // Criterio de Basquin para Vida Finita vs Infinita
+            let sigma_ar = sigma_a / (1 - (sigma_m / S_ut));
+            let Nf = 1e9; // Por defecto vida infinita
+            let tipoVida = "Vida Infinita (Nf > 10⁶ ciclos)";
+            
+            if (sigma_ar > S_e) {
+                // Ecuación de Basquin simplificada para estimación
+                const a_basquin = Math.pow(0.9 * S_ut, 2) / S_e;
+                const b_basquin = -1/3 * Math.log10((0.9 * S_ut) / S_e);
+                Nf = Math.pow(sigma_ar / a_basquin, 1 / b_basquin);
+                tipoVida = `Vida Finita estimada: ~${Math.floor(Nf).toLocaleString()} ciclos`;
+            }
+
+            return { V_cm3, V, mass, E, F, Fc, T_R, power, rpm, current, p_in, sigma_m, sigma_a, fs_fatiga, tipoVida };
+        }
+
+        function updateHMI() {
+            const w1 = sim.w1_count > 0 ? (sim.w1_sum / sim.w1_count) : 0;
+            const w2 = sim.w2_count > 0 ? (sim.w2_sum / sim.w2_count) : 0;
+            const totalT = sim.t1 + sim.t2;
+            const energyJoules = (w1 * sim.t1) + (w2 * sim.t2); 
+
+            document.getElementById('log-s1').innerText = `${sim.t1.toFixed(1)} s | ${w1.toFixed(1)} W`;
+            document.getElementById('log-s2').innerText = `${sim.t2.toFixed(1)} s | ${w2.toFixed(1)} W`;
+            document.getElementById('log-total').innerText = `${totalT.toFixed(1)} s | ${energyJoules.toFixed(1)} J`;
+
+            if (sim.completed) {
+                document.getElementById('log-proj').innerText = `${Math.floor(sim.finalCyclesPH)} ciclos | ${sim.finalEnergyPH.toFixed(2)} Wh`;
+            } else {
+                document.getElementById('log-proj').innerText = `Pendiente de ciclo`;
+            }
+        }
+
+        function updateEnvironment() {
+            const phys = calculatePhysics();
+            rebuildWires();
+
+            document.getElementById('slider-density').value = state.density;
+            document.getElementById('input-density').value = state.density;
+
+            d3.select('#val-length').text(`${state.length.toFixed(1)} cm`);
+            d3.select('#val-cross').text(`${state.width.toFixed(1)} x ${state.height.toFixed(1)} cm`); 
+            d3.select('#val-cutSize').text(`${state.cutSize.toFixed(1)} cm`);
+            d3.select('#val-speed').text(`${state.advanceSpeed} mm/s`);
+
+            d3.select('#telemetry-vol').text(`${phys.V.toFixed(4)} m³ (${phys.V_cm3.toFixed(0)} cm³)`);
+            d3.select('#telemetry-mass').text(`${phys.mass.toFixed(2)} kg`);
+            d3.select('#telemetry-rpm').text(`${phys.rpm.toFixed(1)} RPM`);
+            d3.select('#telemetry-power').text(`${phys.power.toFixed(1)} W`);
+            d3.select('#telemetry-amp').text(`${phys.current.toFixed(2)} A`);
+
+            const w_u = state.width / 10, h_u = state.height / 10, l_u = state.length / 10;
+            cheese.scale.set(l_u, h_u, w_u);
+            
+            const startX = -2;
+            const advanceU = sim.x / 10; 
+            const thicknessPlaca = 0.25;
+            const pusherX = startX + advanceU;
+            
+            pusher.position.set(pusherX, h_u/2 + 0.5, 0);
+            pusher.scale.set(1, h_u / 2.5, w_u / 2.5);
+            cheese.position.set(pusherX + (thicknessPlaca/2) + (l_u/2), h_u/2 + 0.5, 0);
+            screw.position.set(pusherX - (thicknessPlaca/2) - (screwLength/2), h_u/2 + 0.5, 0);
+            screw.rotation.x = sim.x * Math.PI; 
+            motorBlock.position.set(-4.5, h_u/2 + 0.5, 0);
+
+            katex.render(`\\text{Volumen } (V) = ${phys.V_cm3.toFixed(0)}\\text{ cm}^3 = ${phys.V.toFixed(4)}\\text{ m}^3`, document.getElementById('eq-vol'));
+            katex.render(`\\text{Empuje de Queso } (E) = \\rho \\cdot V \\cdot g = ${phys.E.toFixed(1)}\\text{ N}`, document.getElementById('eq-empuje'));
+            if(sim.phase === 3) {
+                katex.render(`\\text{Carga Total } (F) = (E \\cdot ${SF}) + F_{\\text{corte}} = ${phys.F.toFixed(1)}\\text{ N}`, document.getElementById('eq-carga'));
+            } else {
+                katex.render(`\\text{Carga de Avance } (F) = E \\cdot ${SF} = ${phys.F.toFixed(1)}\\text{ N}`, document.getElementById('eq-carga'));
+            }
+            katex.render(`\\text{Torque del Perno } (T_R) = \\color{#ffb000}{${phys.T_R.toFixed(2)}\\text{ Nm}}`, document.getElementById('eq-torque'));
+            katex.render(`\\text{Potencia Mecánica } (P) = T_R \\cdot \\omega = \\color{#58a6ff}{${phys.power.toFixed(1)}\\text{ W}}`, document.getElementById('eq-potencia'));
+            katex.render(`\\text{Corriente Motor } (I) = \\frac{P / \\eta}{\\sqrt{3} \\cdot V_{\\text{rms}} \\cdot \\cos \\varphi} = \\color{#3fb950}{${phys.current.toFixed(2)}\\text{ A}}`, document.getElementById('eq-corriente'));
+            
+            katex.render(`\\sigma_a = ${phys.sigma_a.toFixed(1)}\\text{ MPa} \\quad | \\quad \\sigma_m = ${phys.sigma_m.toFixed(1)}\\text{ MPa}`, document.getElementById('eq-fatiga1'));
+            let fs_color = phys.fs_fatiga >= 2 ? "#3fb950" : (phys.fs_fatiga > 1.2 ? "#ffb000" : "#f85149");
+            katex.render(`FS_{\\text{fatiga}} = \\left( \\frac{\\sigma_a}{S_e} + \\frac{\\sigma_m}{S_{ut}} \\right)^{-1} = \\color{${fs_color}}{${phys.fs_fatiga.toFixed(2)}}`, document.getElementById('eq-fatiga2'));
+            document.getElementById('eq-vida').innerText = `📌 Régimen: ${phys.tipoVida}`;
+
+            goodmanChart.data.datasets[1].data = [{x: phys.sigma_m, y: phys.sigma_a}];
+            goodmanChart.data.datasets[1].backgroundColor = fs_color;
+            goodmanChart.data.datasets[1].borderColor = fs_color;
+            goodmanChart.update();
+
+            updateHMI();
+            drawFBD(phys);
+        }
+
+        function drawFBD(phys) {
+            const canvas = document.getElementById('fbdCanvas');
+            canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            
+            ctx.clearRect(0, 0, w, h); ctx.save(); ctx.translate(w/2, h/2);
+            
+            ctx.beginPath(); ctx.moveTo(-150, 25); ctx.lineTo(150, 25); ctx.strokeStyle = '#30363d'; ctx.lineWidth = 3; ctx.stroke();
+            ctx.fillStyle = '#8b949e'; ctx.fillRect(-40, -15, 20, 40); 
+            ctx.fillStyle = 'rgba(255, 221, 85, 0.3)'; ctx.strokeStyle = '#ffdd55'; ctx.lineWidth = 2;
+            ctx.fillRect(-20, -15, 80, 40); ctx.strokeRect(-20, -15, 80, 40); 
+            
+            ctx.beginPath(); ctx.moveTo(-150, 5); ctx.lineTo(-40, 5); ctx.strokeStyle = '#555'; ctx.lineWidth = 8; ctx.stroke(); 
+            
+            drawArrow(ctx, -120, 5, -50, 5, '#58a6ff', `F = ${phys.F.toFixed(0)} N`, -40, -15); 
+            drawArrow(ctx, 40, -5, -10, -5, '#ffdd55', `E = ${phys.E.toFixed(0)} N`, 10, -10); 
+            
+            if (sim.phase === 3) {
+                drawArrow(ctx, 40, -25, -10, -25, '#f85149', `Fcorte = ${phys.Fc.toFixed(0)} N`, 10, -10); 
+            }
+            
+            const W_val = phys.mass * g;
+            drawArrow(ctx, 20, 25, 20, 80, '#3fb950', `W = ${W_val.toFixed(0)} N`, 10, 30); 
+            drawArrow(ctx, 20, 80, 20, 25, '#a371f7', `N = ${W_val.toFixed(0)} N`, 10, -10); 
+            
+            ctx.restore();
+        }
+
+        function drawArrow(ctx, fromX, fromY, toX, toY, color, label, offX, offY) {
+            const head = 10, ang = Math.atan2(toY - fromY, toX - fromX);
+            ctx.beginPath(); ctx.moveTo(fromX, fromY); ctx.lineTo(toX, toY); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(toX, toY); ctx.lineTo(toX - head * Math.cos(ang - Math.PI/6), toY - head * Math.sin(ang - Math.PI/6)); ctx.lineTo(toX - head * Math.cos(ang + Math.PI/6), toY - head * Math.sin(ang + Math.PI/6));
+            ctx.fillStyle = color; ctx.fill(); ctx.font = 'bold 12px Consolas'; ctx.fillText(label, toX + offX, toY + offY);
+        }
+
+        function updateChart(phys) {
+            mechChart.data.labels.push(sim.x.toFixed(1));
+            mechChart.data.datasets[0].data.push(phys.F); 
+            mechChart.data.datasets[1].data.push(phys.power); 
+            if(mechChart.data.labels.length > 50) { 
+                mechChart.data.labels.shift(); 
+                mechChart.data.datasets.forEach(ds => ds.data.shift()); 
+            }
+            mechChart.update();
+        }
+
+        const btnPlay = document.getElementById('btn-play');
+        function handlePlayButton() {
+            if (sim.phase === 0) { 
+                sim.phase = 1; 
+                sim.lastTime = performance.now();
+                btnPlay.innerHTML = "⏸ Pausar"; btnPlay.classList.remove('btn-cut');
+            } else if (sim.phase === 1) {
+                sim.phase = 0; btnPlay.innerHTML = "▶ Continuar Avance";
+            } else if (sim.phase === 2) { 
+                sim.phase = 3; 
+                sim.lastTime = performance.now();
+                btnPlay.innerHTML = "⏸ Pausar Corte"; btnPlay.classList.remove('btn-cut');
+            } else if (sim.phase === 3) { 
+                sim.phase = 2; btnPlay.innerHTML = "🔪 Ejecutar Corte"; btnPlay.classList.add('btn-cut');
+            }
+        }
+
+        function resetSim() { 
+            sim = { phase: 0, x: 0, lastTime: 0, lastChartX: 0, t1: 0, w1_sum: 0, w1_count: 0, t2: 0, w2_sum: 0, w2_count: 0, finalCyclesPH: 0, finalEnergyPH: 0, completed: false };
+            btnPlay.innerHTML = "▶ Iniciar Avance"; btnPlay.disabled = false; btnPlay.classList.remove('btn-cut');
+            mechChart.data.labels = []; mechChart.data.datasets.forEach(ds => ds.data = []); mechChart.update(); 
+            updateEnvironment(); 
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            if (sim.phase === 1 || sim.phase === 3) {
+                const dt = (time - sim.lastTime) / 1000; sim.lastTime = time;
+                const phys = calculatePhysics();
+                const speed_cm_s = state.advanceSpeed / 10; 
+                
+                sim.x += speed_cm_s * dt;
+                
+                const startX = -2;
+                const l_u = state.length / 10;
+                const thicknessPlaca = 0.25;
+                const pusherX = startX + (sim.x / 10);
+                
+                const cheeseRightEdge = pusherX + (thicknessPlaca/2) + l_u;
+                const cheeseLeftEdge = pusherX + (thicknessPlaca/2);
+                const cutterPos = 2.5;
+
+                if (sim.phase === 1) {
+                    sim.t1 += dt; sim.w1_sum += phys.power; sim.w1_count++;
+                    if (cheeseRightEdge >= cutterPos) {
+                        sim.x = (cutterPos - startX - (thicknessPlaca/2) - l_u) * 10; 
+                        sim.phase = 2; 
+                        btnPlay.innerHTML = "🔪 Ejecutar Corte";
+                        btnPlay.classList.add('btn-cut');
+                    }
+                } 
+                else if (sim.phase === 3) {
+                    sim.t2 += dt; sim.w2_sum += phys.power; sim.w2_count++;
+                    if (cheeseLeftEdge >= cutterPos) {
+                        sim.x = (cutterPos - startX - (thicknessPlaca/2)) * 10; 
+                        sim.phase = 4; 
+                        sim.completed = true;
+                        
+                        const totalT = sim.t1 + sim.t2;
+                        const w1 = sim.w1_count > 0 ? (sim.w1_sum / sim.w1_count) : 0;
+                        const w2 = sim.w2_count > 0 ? (sim.w2_sum / sim.w2_count) : 0;
+                        const energyJoules = (w1 * sim.t1) + (w2 * sim.t2);
+                        
+                        sim.finalCyclesPH = 3600 / totalT;
+                        sim.finalEnergyPH = (energyJoules * sim.finalCyclesPH) / 3600;
+
+                        btnPlay.innerHTML = "✅ Lote Procesado";
+                        btnPlay.disabled = true; btnPlay.classList.remove('btn-cut');
+                    }
+                }
+
+                if (sim.x - sim.lastChartX > 0.3) { updateChart(phys); sim.lastChartX = sim.x; }
+                updateEnvironment();
+            }
+            controls.update(); renderer.render(scene, camera);
+        }
+
+        ['slider-length', 'slider-width', 'slider-height', 'slider-cutSize', 'slider-speed'].forEach(id => {
+            document.getElementById(id).addEventListener('input', (e) => { 
+                state[id.replace('slider-', '').replace('speed', 'advanceSpeed')] = parseFloat(e.target.value); 
+                updateEnvironment(); 
+            });
+        });
+
+        document.getElementById('slider-density').addEventListener('input', (e) => {
+            state.density = parseFloat(e.target.value);
+            updateEnvironment();
+        });
+        document.getElementById('input-density').addEventListener('input', (e) => {
+            let val = parseFloat(e.target.value);
+            if (!isNaN(val) && val > 0) {
+                state.density = val;
+                updateEnvironment();
+            }
+        });
+        
+        btnPlay.addEventListener('click', handlePlayButton);
+        document.getElementById('btn-reset').addEventListener('click', resetSim);
+        
+        window.addEventListener('resize', () => { 
+            camera.aspect = container3D.clientWidth / container3D.clientHeight; 
+            camera.updateProjectionMatrix(); renderer.setSize(container3D.clientWidth, container3D.clientHeight); 
+            updateEnvironment(); 
+        });
+        
+        updateEnvironment(); 
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
