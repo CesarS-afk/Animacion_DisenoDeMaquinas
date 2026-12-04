@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemelo Digital HMI: Conchadora de Chocolate (ESP32 IoT)</title>
+    
+    <!-- Librerías externas -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #0d1117; --panel-bg: #161b22;
+            --text-color: #c9d1d9; --accent: #ffb000;
+            --border-color: #30363d; --alert: #f85149;
+            --success: #3fb950; --secondary: #58a6ff;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; padding: 12px; font-family: 'Segoe UI', Tahoma, sans-serif;
+            background-color: var(--bg-color); color: var(--text-color);
+            display: grid;
+            grid-template-columns: 1.15fr 1.05fr 37%;
+            grid-template-rows: auto 50vh 42vh;
+            gap: 12px; min-height: 100vh;
+        }
+
+        #top-bar {
+            grid-column: 1 / span 3; grid-row: 1;
+            background: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 10px 16px;
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+        }
+        .brand-title { font-weight: 700; font-size: 1.05rem; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+        .conn-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        
+        select, input[type="text"], input[type="number"] {
+            background: var(--bg-color); border: 1px solid var(--border-color);
+            color: var(--text-color); padding: 6px 10px; border-radius: 6px;
+            font-family: monospace; font-size: 0.85rem;
+        }
+        input:focus, select:focus { outline: 1px solid var(--accent); }
+
+        .badge {
+            padding: 5px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 700;
+            font-family: monospace; border: 1px solid var(--border-color);
+        }
+        .badge-off { background: rgba(139, 148, 158, 0.15); color: #8b949e; }
+        .badge-ok { background: rgba(63, 185, 80, 0.15); color: var(--success); border-color: var(--success); }
+        .badge-err { background: rgba(248, 81, 73, 0.15); color: var(--alert); border-color: var(--alert); }
+
+        .panel {
+            background: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 14px; position: relative;
+            display: flex; flex-direction: column; overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+        }
+
+        #view-3d { grid-column: 1 / span 2; grid-row: 2; padding: 0; }
+        #view-chart1 { grid-column: 1; grid-row: 3; }
+        #view-math { grid-column: 2; grid-row: 3; overflow-y: auto; }
+        
+        #right-col {
+            grid-column: 3; grid-row: 2 / span 2;
+            display: flex; flex-direction: column; gap: 12px;
+            overflow-y: auto;
+        }
+
+        h2 { margin: 0 0 8px 0; font-size: 0.98rem; color: var(--accent); border-bottom: 1px solid var(--border-color); padding-bottom: 5px; }
+
+        .sensor-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px;
+        }
+        .sensor-card {
+            background: var(--bg-color); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 8px 6px; text-align: center;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .sensor-card.alarm {
+            border-color: var(--alert);
+            box-shadow: 0 0 12px rgba(248, 81, 73, 0.45);
+        }
+        .sensor-label { font-size: 0.72rem; color: #8b949e; display: block; margin-bottom: 2px; }
+        .sensor-val { font-family: monospace; font-size: 1.2rem; font-weight: 700; color: var(--secondary); }
+        .sensor-sub { font-size: 0.68rem; color: #6e7681; font-family: monospace; }
+
+        .control-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+        .control-group label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; }
+        input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+        .hmi-log {
+            background: var(--bg-color); padding: 9px; border-radius: 6px;
+            border: 1px dashed var(--secondary); font-family: monospace;
+            font-size: 0.8rem; margin-bottom: 8px;
+        }
+        .log-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+        .log-alert { color: var(--alert); font-weight: bold; }
+        .log-ok { color: var(--success); font-weight: bold; }
+        .log-accent { color: var(--accent); font-weight: bold; }
+
+        /* Barra de Progreso de Finura (D90 -> 25 um) */
+        .progress-wrap {
+            background: #21262d; border-radius: 6px; height: 10px; width: 100%;
+            overflow: hidden; margin-top: 5px; border: 1px solid var(--border-color);
+        }
+        .progress-bar {
+            background: linear-gradient(90deg, #ffb000, #3fb950);
+            height: 100%; width: 0%; transition: width 0.3s ease;
+        }
+
+        .btn-group { display: flex; gap: 6px; margin-top: 6px; }
+        button {
+            flex: 1; padding: 7px 10px; background-color: #21262d; color: #fff;
+            border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;
+            font-size: 0.8rem; font-weight: bold; transition: all 0.2s;
+        }
+        button:hover:not(:disabled) { background-color: var(--accent); color: #000; border-color: var(--accent); }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-primary { background-color: var(--secondary); color: #000; border-color: var(--secondary); flex: 0 0 auto; }
+        .btn-sim-run { background-color: var(--success); color: #000; border-color: var(--success); }
+        .btn-jam { background-color: rgba(248, 81, 73, 0.2); border-color: var(--alert); color: var(--alert); }
+
+        .leyenda-box {
+            position: absolute; top: 10px; left: 10px;
+            background: rgba(13, 17, 23, 0.85); padding: 8px 10px; border-radius: 6px;
+            font-size: 0.76rem; pointer-events: none; z-index: 10; border: 1px solid var(--border-color);
+        }
+        .leyenda-item { margin: 3px 0; display: flex; align-items: center; gap: 6px; }
+        .color-box { width: 11px; height: 11px; border-radius: 3px; }
+        .math-line { margin-bottom: 6px; font-size: 0.84rem; min-height: 22px; }
+        .canvas-wrapper { position: relative; flex: 1; min-height: 150px; width: 100%; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <!-- BARRA SUPERIOR DE CONEXIÓN ESP32 -->
+    <div id="top-bar">
+        <div class="brand-title">🍫 Gemelo Digital HMI — Conchadora de Chocolate (ESP32 IoT)</div>
+        <div class="conn-controls">
+            <select id="modeSelect" autocomplete="off" title="Fuente de datos">
+                <option value="sim" selected>🎛️ Modo Simulación (Sin Cables)</option>
+                <option value="wifi">📡 Modo WiFi (IP ESP32)</option>
+                <option value="serial">🔌 Modo Cable USB (Web Serial)</option>
+            </select>
+
+            <div id="wifiControls" style="display:none; gap:6px; align-items:center;">
+                <input type="text" id="ipInput" placeholder="IP ESP32 (ej. 192.168.43.200)" style="width: 190px;">
+                <button id="btnConnectWifi" class="btn-primary">Conectar IP</button>
+            </div>
+
+            <div id="serialControls" style="display:none;">
+                <button id="btnConnectSerial" class="btn-primary">Seleccionar Puerto COM</button>
+            </div>
+
+            <span id="connStatus" class="badge badge-ok">MODO SIMULACIÓN</span>
+        </div>
+    </div>
+
+    <!-- VISOR 3D DE LA CONCHADORA -->
+    <div id="view-3d" class="panel">
+        <div class="leyenda-box">
+            <div class="leyenda-item"><div class="color-box" style="background:#8b949e;"></div> Tambor Rotatorio (KY-040)</div>
+            <div class="leyenda-item"><div class="color-box" style="background:#7a431d;"></div> Nivel Pasta Cacao (VL53L0X)</div>
+            <div class="leyenda-item"><div class="color-box" style="background:#ffb000;"></div> Rodillos de Refinado</div>
+            <div class="leyenda-item"><div class="color-box" style="background:#3fb950;"></div> Láser ToF Superior</div>
+        </div>
+        <div id="canvas-container" style="width: 100%; height: 100%;"></div>
+    </div>
+
+    <!-- COLUMNA DERECHA: TELEMETRÍA, SIMULADOR Y GRÁFICA -->
+    <div id="right-col">
+        <div class="panel">
+            <h2>Telemetría en Vivo (Sensores ESP32)</h2>
+            <div class="sensor-grid">
+                <div class="sensor-card" id="card-rpm">
+                    <span class="sensor-label">Velocidad n (KY-040)</span>
+                    <div class="sensor-val" id="val-rpm">0.0</div>
+                    <span class="sensor-sub">RPM (PPR=20)</span>
+                </div>
+                <div class="sensor-card" id="card-amp">
+                    <span class="sensor-label">Corriente I_rms (SCT-013)</span>
+                    <div class="sensor-val" id="val-amp" style="color:var(--accent);">0.00</div>
+                    <span class="sensor-sub">A (ΔI: <span id="val-di">0.0</span>%)</span>
+                </div>
+                <div class="sensor-card" id="card-lvl">
+                    <span class="sensor-label">Distancia d (VL53L0X)</span>
+                    <div class="sensor-val" id="val-lvl" style="color:var(--success);">150</div>
+                    <span class="sensor-sub">mm (h: <span id="val-h">0</span> mm)</span>
+                </div>
+            </div>
+
+            <div class="hmi-log">
+                <div class="log-row"><span>Etapa / Estado Proceso:</span> <span id="status-load" class="log-ok">LISTO PARA INICIAR</span></div>
+                <div class="log-row"><span>Masa Lote (m) | Volumen (V):</span> <span id="val-mass-vol">0.00 kg | 0.00 L</span></div>
+                <div class="log-row"><span>Potencia (P_e) | Torque (T):</span> <span id="val-power-torque">0.0 W | 0.00 Nm</span></div>
+                <div class="log-row"><span>⚡ Energía Específica (E_s):</span> <span id="val-es" class="log-accent">0.0000 kWh/kg (0.0 s)</span></div>
+                <div class="log-row" style="margin-top:4px; padding-top:4px; border-top:1px solid #30363d;">
+                    <span>🔬 Finura Partícula (D_90):</span> 
+                    <span id="val-d90" class="log-accent">250.0 µm (Meta: ≤ 25 µm)</span>
+                </div>
+                <div class="progress-wrap"><div id="refining-bar" class="progress-bar"></div></div>
+            </div>
+
+            <!-- PANEL DE SIMULACIÓN AUTOMÁTICA -->
+            <div id="sim-panel" style="border-top:1px solid var(--border-color); padding-top:8px; margin-bottom:6px;">
+                <div class="btn-group" style="margin-bottom:8px;">
+                    <button id="btn-sim-start" class="btn-sim-run">▶ Iniciar Simulación</button>
+                    <button id="btn-sim-jam" class="btn-jam">⚠️ Simular Atasco</button>
+                    <button id="btn-sim-reset" style="flex: 0 0 auto;">🔄 Reset</button>
+                </div>
+
+                <div class="control-group">
+                    <label><span>[Sim] Nivel Objetivo de Llenado</span> <span id="sim-target-txt">65% (h = 98 mm)</span></label>
+                    <input type="range" id="sim-target" min="20" max="90" step="5" value="65">
+                </div>
+                <div class="control-group">
+                    <label><span>[Sim] Velocidad de Conchado (n)</span> <span id="sim-rpm-txt">35 RPM</span></label>
+                    <input type="range" id="sim-rpm" min="10" max="80" step="1" value="35">
+                </div>
+            </div>
+
+            <h2>Parámetros Geométricos y Calibración</h2>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+                <div class="control-group">
+                    <label><span>Altura Batea (H)</span> <span id="lbl-hmax">150 mm</span></label>
+                    <input type="range" id="cfg-hmax" min="100" max="300" step="5" value="150">
+                </div>
+                <div class="control-group">
+                    <label><span>Diámetro Batea (D)</span> <span id="lbl-diam">240 mm</span></label>
+                    <input type="range" id="cfg-diam" min="150" max="500" step="10" value="240">
+                </div>
+                <div class="control-group">
+                    <label><span>Corriente Base (I_0)</span> <span id="lbl-i0">1.00 A</span></label>
+                    <input type="range" id="cfg-i0" min="0.20" max="3.00" step="0.05" value="1.00">
+                </div>
+                <div class="control-group">
+                    <label><span style="color:var(--alert);">Alarma Sobrecarga</span> <span id="lbl-imax" style="color:var(--alert);">+180%</span></label>
+                    <input type="range" id="cfg-imax" min="50" max="400" step="10" value="180">
+                </div>
+            </div>
+        </div>
+
+        <div class="panel" style="flex:1; min-height:200px;">
+            <h2>Curva Dinámica: Corriente I_rms (A) y Velocidad n (RPM)</h2>
+            <div class="canvas-wrapper">
+                <canvas id="rtChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- GRÁFICA INFERIOR IZQUIERDA -->
+    <div id="view-chart1" class="panel">
+        <h2>Evolución de Llenado h (mm) y Reducción de Partícula D_90 (µm)</h2>
+        <div class="canvas-wrapper">
+            <canvas id="levelChart"></canvas>
+        </div>
+    </div>
+
+    <!-- MODELO MATEMÁTICO DEL INFORME (ECUACIONES 1 A 6) -->
+    <div id="view-math" class="panel">
+        <h2>Modelo Matemático del Gemelo Digital (Ec. 1 – 6)</h2>
+        <div id="eq-1" class="math-line"></div>
+        <div id="eq-2" class="math-line"></div>
+        <div id="eq-3" class="math-line"></div>
+        <div id="eq-4" class="math-line"></div>
+        <div id="eq-5" class="math-line"></div>
+        <div id="eq-6" class="math-line" style="margin-top:5px; padding-top:5px; border-top:1px solid var(--border-color);"></div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. PARÁMETROS FÍSICOS Y DE REFINADO (25 µm)
+        // ==========================================
+        let sensorData = { rpm: 0.0, current_A: 0.0, level_mm: 150 };
+
+        let config = {
+            H: 150,          // Altura interna batea (mm)
+            D: 240,          // Diámetro interno batea (mm)
+            delta_c: 0.0,    // Offset calibración ToF (mm)
+            rho: 1250.0,     // Densidad aparente pasta chocolate
